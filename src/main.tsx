@@ -17,7 +17,7 @@ createRoot(document.getElementById("root")!).render(
       <ThemeProvider>
         <SocketProvider>
           <RouterProvider router={router} />
-          <Toaster position="top-right" richColors  />
+          <Toaster position="top-right" />
         </SocketProvider>
       </ThemeProvider>
     </ReduxProvider>

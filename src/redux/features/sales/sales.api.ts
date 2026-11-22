@@ -43,6 +43,7 @@ export const salesApi = baseApi.injectEndpoints({
         { type: "SALES", id: "LIST" },
         { type: "PRODUCT", id: "LIST" },
         { type: "CAMPAIGN", id: "REPORT" },
+        { type: "FINANCE", id: "REPORT" },
       ],
     }),
 

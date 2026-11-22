@@ -17,3 +17,4 @@ export * from "./features/user/user.api";
 export * from "./features/coupon/coupon.api";
 export * from "./features/courier-integration/courier-integration.api";
 export * from "./features/campaign.api";
+export * from "./features/finance/finance.api";

@@ -20,6 +20,7 @@ export const baseApi = createApi({
     "ORDER",
     "EXCHANGE",
     "CAMPAIGN",
+    "FINANCE",
   ],
   keepUnusedDataFor: 60 * 60,
   refetchOnMountOrArgChange: false,

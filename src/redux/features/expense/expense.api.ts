@@ -25,6 +25,7 @@ export const expenseApi = baseApi.injectEndpoints({
       invalidatesTags: [
         { type: "EXPENSE", id: "LIST" },
         { type: "CAMPAIGN", id: "REPORT" },
+        { type: "FINANCE", id: "REPORT" },
       ],
     }),
 
@@ -94,6 +95,7 @@ export const expenseApi = baseApi.injectEndpoints({
           id: "LIST",
         },
         { type: "CAMPAIGN", id: "REPORT" },
+        { type: "FINANCE", id: "REPORT" },
       ],
     }),
 
@@ -112,6 +114,7 @@ export const expenseApi = baseApi.injectEndpoints({
           id: "LIST",
         },
         { type: "CAMPAIGN", id: "REPORT" },
+        { type: "FINANCE", id: "REPORT" },
       ],
     }),
   }),

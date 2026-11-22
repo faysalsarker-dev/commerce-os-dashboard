@@ -32,6 +32,7 @@ export const refundApi = baseApi.injectEndpoints({
         { type: "ORDER" },
         { type: "EXCHANGE" },
         { type: "CAMPAIGN", id: "REPORT" },
+        { type: "FINANCE", id: "REPORT" },
       ],
     }),
 

@@ -1,4 +1,4 @@
-import { PackageIcon, LayoutGridIcon, Undo, UsersRound, Ruler, ReceiptText, Tag, MessageSquareMore, Wallet, TicketPercent, Truck, ClipboardList, Megaphone } from "lucide-react"
+import { PackageIcon, LayoutGridIcon, Undo, UsersRound, Ruler, ReceiptText, Tag, MessageSquareMore, Wallet, TicketPercent, Truck, ClipboardList, Megaphone, ChartNoAxesCombined } from "lucide-react"
 
 import type { RouteConfig } from "@/types/routes/route.types"
 import AllProduct from "@/app/pages/products/AllProduct"
@@ -26,6 +26,7 @@ import OrderManagementPage from "@/app/pages/order/OrderManagementPage"
 import OrderCreatePage from "@/app/pages/order/OrderCreatePage"
 import CampaignPage from "@/app/pages/campaign/CampaignPage"
 import ExchangeCounter from "@/app/pages/refund/ExchangeCounter"
+import FinanceReportPage from "@/app/pages/finance/FinanceReportPage"
 
 export interface RouteGroup {
   label: string
@@ -124,6 +125,18 @@ export const routeGroups: RouteGroup[] = [
         isVisible: false,
       },
     ]
+  },
+  {
+    label: "Reports",
+    items: [
+      {
+        path: "finance",
+        name: "Finance report",
+        Component: FinanceReportPage,
+        icon: ChartNoAxesCombined,
+        page: "reports",
+      },
+    ],
   },
   {
     label: "Integrations",
