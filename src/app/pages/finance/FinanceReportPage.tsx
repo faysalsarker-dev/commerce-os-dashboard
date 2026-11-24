@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import {
   Activity,
   ArrowDownRight,
@@ -9,13 +9,15 @@ import {
   SlidersHorizontal,
   Wallet,
 } from "lucide-react"
-import { Cell, Label, Pie, PieChart } from "recharts"
 import { PageContainer, PageHeader } from "@/components/shared/common"
 import {
-  FullWidthOverviewChartCard,
+  MainChart,
+  PieChartCard,
   StatCard,
+  type PieChartSortOption,
   type TimeframePeriod,
 } from "@/components/modules/charts"
+import { getMockDispositionReport, getMockChannelBreakdownReport } from "@/redux/features/finance/mockFinanceData"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -25,12 +27,6 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
-import {
-  ChartContainer,
-  ChartTooltip,
-  ChartTooltipContent,
-  type ChartConfig,
-} from "@/components/ui/chart"
 import { Input } from "@/components/ui/input"
 import {
   Select,
@@ -44,6 +40,8 @@ import { formatCurrency } from "@/lib/formatCurrency"
 import {
   useGetCategoriesQuery,
   useGetFinanceReportQuery,
+  useGetFinanceSalesByChannelQuery,
+  useGetFinanceSalesDispositionQuery,
   useGetUsersQuery,
 } from "@/redux/hooks"
 import type {
@@ -67,9 +65,6 @@ const CHART_COLORS = [
   "#ec4899", // Pink
   "#06b6d4", // Cyan
 ]
-
-const channelChartConfig = { amount: { label: "Sales" } } satisfies ChartConfig
-const paymentChartConfig = { amount: { label: "Payments" } } satisfies ChartConfig
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 type ProductSort =
@@ -120,6 +115,93 @@ export default function FinanceReportPage() {
   >("amount-desc")
   const [dateError, setDateError] = useState("")
   const [overviewPeriod, setOverviewPeriod] = useState<TimeframePeriod>("30d")
+
+  // Pie Chart Filter States & Dynamic Mock Data
+  const [dispositionRange, setDispositionRange] = useState<{ dateFrom: string; dateTo: string }>({
+    dateFrom: "2026-11-01T00:00:00.000Z",
+    dateTo: "2026-11-23T00:00:00.000Z",
+  })
+  const [channelRange, setChannelRange] = useState<{ dateFrom: string; dateTo: string }>({
+    dateFrom: "2026-11-01T00:00:00.000Z",
+    dateTo: "2026-11-23T00:00:00.000Z",
+  })
+
+  // Synchronize pie chart ranges when page-level filters update
+  useEffect(() => {
+    if (filters.dateFrom && filters.dateTo) {
+      setDispositionRange({
+        dateFrom: `${filters.dateFrom}T00:00:00.000Z`,
+        dateTo: `${filters.dateTo}T00:00:00.000Z`,
+      })
+      setChannelRange({
+        dateFrom: `${filters.dateFrom}T00:00:00.000Z`,
+        dateTo: `${filters.dateTo}T00:00:00.000Z`,
+      })
+    }
+  }, [filters.dateFrom, filters.dateTo])
+
+  const { data: dispositionResponse } = useGetFinanceSalesDispositionQuery(dispositionRange)
+  const { data: channelResponse } = useGetFinanceSalesByChannelQuery(channelRange)
+
+  const dispositionReport = useMemo(
+    () => dispositionResponse?.data ?? getMockDispositionReport(dispositionRange),
+    [dispositionResponse, dispositionRange]
+  )
+
+  const channelReport = useMemo(
+    () =>
+      channelResponse?.data
+        ? {
+            filters: channelResponse.data.filters,
+            totalSalesAmount: channelResponse.data.totalSalesAmount,
+            totalSalesCount: channelResponse.data.totalSalesCount,
+            channels: channelResponse.data.channels,
+          }
+        : getMockChannelBreakdownReport(channelRange),
+    [channelResponse, channelRange]
+  )
+
+  const handleDispositionSortChange = (
+    option: PieChartSortOption,
+    customRange?: { dateFrom: string; dateTo: string }
+  ) => {
+    const today = getDateInputValue(new Date())
+    if (option === "this_month") {
+      setDispositionRange({ dateFrom: `${getMonthStart()}T00:00:00.000Z`, dateTo: `${today}T00:00:00.000Z` })
+    } else if (option === "last_30") {
+      setDispositionRange({ dateFrom: `${getDaysAgo(30)}T00:00:00.000Z`, dateTo: `${today}T00:00:00.000Z` })
+    } else if (option === "last_90") {
+      setDispositionRange({ dateFrom: `${getDaysAgo(90)}T00:00:00.000Z`, dateTo: `${today}T00:00:00.000Z` })
+    } else if (option === "1y") {
+      setDispositionRange({ dateFrom: `${getYearStart()}T00:00:00.000Z`, dateTo: `${today}T00:00:00.000Z` })
+    } else if (option === "custom" && customRange) {
+      setDispositionRange({
+        dateFrom: `${customRange.dateFrom}T00:00:00.000Z`,
+        dateTo: `${customRange.dateTo}T00:00:00.000Z`,
+      })
+    }
+  }
+
+  const handleChannelSortChange = (
+    option: PieChartSortOption,
+    customRange?: { dateFrom: string; dateTo: string }
+  ) => {
+    const today = getDateInputValue(new Date())
+    if (option === "this_month") {
+      setChannelRange({ dateFrom: `${getMonthStart()}T00:00:00.000Z`, dateTo: `${today}T00:00:00.000Z` })
+    } else if (option === "last_30") {
+      setChannelRange({ dateFrom: `${getDaysAgo(30)}T00:00:00.000Z`, dateTo: `${today}T00:00:00.000Z` })
+    } else if (option === "last_90") {
+      setChannelRange({ dateFrom: `${getDaysAgo(90)}T00:00:00.000Z`, dateTo: `${today}T00:00:00.000Z` })
+    } else if (option === "1y") {
+      setChannelRange({ dateFrom: `${getYearStart()}T00:00:00.000Z`, dateTo: `${today}T00:00:00.000Z` })
+    } else if (option === "custom" && customRange) {
+      setChannelRange({
+        dateFrom: `${customRange.dateFrom}T00:00:00.000Z`,
+        dateTo: `${customRange.dateTo}T00:00:00.000Z`,
+      })
+    }
+  }
 
   const {
     data: response,
@@ -476,7 +558,7 @@ export default function FinanceReportPage() {
       {lookupErrors.length > 0 && (
         <ReportAlert>Some filter options could not be loaded: {lookupErrors.join(" ")}</ReportAlert>
       )}
-      {error && (
+      {Boolean(error) && (
         <div
           role="alert"
           className="flex items-center justify-between rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-xs text-destructive"
@@ -487,24 +569,10 @@ export default function FinanceReportPage() {
           </Button>
         </div>
       )}
-
       {/* ── Main Dashboard ── */}
       {summary ? (
         <div className="space-y-6">
-          {/* ── 1. Top Flagship Chart Block (Clean Bar / Line with Integrated KPI Tabs) ── */}
-          <FullWidthOverviewChartCard
-            title="Revenue & Performance Analytics"
-            description="Toggle metrics to inspect individual components or compare combined store performance."
-            data={report?.chart ?? []}
-            dataKey="date"
-            defaultChartType="bar"
-            period={overviewPeriod}
-            onPeriodChange={handleOverviewPeriodChange}
-            customDateFrom={draftFilters.dateFrom}
-            customDateTo={draftFilters.dateTo}
-          />
-
-          {/* ── 2. Standard Application Stat Cards ── */}
+          {/* ── 1. Inventory & Finance Stat Cards ── */}
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <StatCard
               title="Average Order Value"
@@ -512,7 +580,9 @@ export default function FinanceReportPage() {
               description="Average ticket per transaction"
               icon={ShoppingBag}
               tone="primary"
-              trend={{ value: "4.8%", up: true }}
+              trend={{ value: "4.8%", up: true, label: "vs last mo." }}
+              sparkline={[1200, 1340, 1290, 1420, 1380, 1470, summary.averageOrderValue]}
+              badge="AOV"
             />
             <StatCard
               title="Sales Completed"
@@ -520,7 +590,9 @@ export default function FinanceReportPage() {
               description={`${summary.totalItemsSold.toLocaleString()} total items sold`}
               icon={Activity}
               tone="emerald"
-              trend={{ value: "12.3%", up: true }}
+              trend={{ value: "12.3%", up: true, label: "vs last week" }}
+              sparkline={[25, 34, 42, 38, 52, 58, 64]}
+              live
             />
             <StatCard
               title="Outstanding Dues"
@@ -528,6 +600,8 @@ export default function FinanceReportPage() {
               description={`${report?.dueSummary.saleCount ?? 0} sales with balance`}
               icon={Wallet}
               tone="amber"
+              sparkline={[8200, 7500, 6800, 7900, 6200, 5800, 5200]}
+              badge="Uncollected"
             />
             <StatCard
               title="Total Refunds"
@@ -535,43 +609,142 @@ export default function FinanceReportPage() {
               description={`${report?.refundSummary.refundCount ?? 0} return orders`}
               icon={ArrowDownRight}
               tone="rose"
+              trend={{ value: "2.1%", up: false, label: "return rate" }}
+              sparkline={[4, 6, 2, 5, 3, 4, 2]}
+              badge="Returns"
             />
           </div>
 
-          {/* ── 3. Visual Breakdown Grid (Channel Distribution & Payment Methods) ── */}
+          {/* ── 2. Top Flagship Chart Block (Clean Bar / Line with Integrated KPI Tabs) ── */}
+          <MainChart
+            title="Revenue & Performance Analytics"
+            description="Toggle metrics to inspect individual components or compare combined store performance."
+            data={report?.chart.map((point) => ({ ...point })) ?? []}
+            dataKey="date"
+            defaultChartType="line"
+            period={overviewPeriod}
+            onPeriodChange={handleOverviewPeriodChange}
+            customDateFrom={draftFilters.dateFrom}
+            customDateTo={draftFilters.dateTo}
+          />
+
+          {/* ── 3. Visual Breakdown Grid (Unit Disposition & Sales Channels) ── */}
           <div className="grid gap-6 lg:grid-cols-2">
-            <PieBreakdownCard
-              title="Sales by Channel"
-              description="Revenue share across POS, online store, and social channels."
-              data={report.salesByChannel.map((item, i) => ({
-                label: SALE_CHANNEL_LABELS[item.channel],
-                amount: item.amount,
-                share: `${item.percentage}% · ${item.salesCount} sales`,
-                color: CHART_COLORS[i % CHART_COLORS.length],
-                key: item.channel,
-              }))}
-              config={channelChartConfig}
-              totalLabel="Total Sales"
-              totalValue={formatCurrency(
-                report.salesByChannel.reduce((s, i) => s + i.amount, 0)
-              )}
+            {/* Chart 1: Unit Disposition & Retention */}
+            <PieChartCard
+              title="Unit Disposition & Retention"
+              description="Fulfillment outcome distribution: units retained, returned, and exchanged."
+              badge="Fulfillment"
+              data={dispositionReport.disposition.map((item) => {
+                const configMap: Record<
+                  string,
+                  { label: string; color: string; sub: string }
+                > = {
+                  RETAINED: { label: "Retained", color: "#10b981", sub: "Units kept" },
+                  RETURNED: { label: "Returned", color: "#ef4444", sub: "Refunded" },
+                  EXCHANGED: { label: "Exchanged", color: "#f59e0b", sub: "Replaced" },
+                }
+                const conf = configMap[item.type] || {
+                  label: item.type,
+                  color: "#3b82f6",
+                  sub: "",
+                }
+                return {
+                  label: conf.label,
+                  value: item.units,
+                  sublabel: `${item.percentage}% · ${item.units} units (${conf.sub})`,
+                  color: conf.color,
+                  key: item.type,
+                }
+              })}
+              innerRadius={58}
+              outerRadius={88}
+              paddingAngle={4}
+              cornerRadius={6}
+              centerLabel={dispositionReport.summary.soldUnits}
+              centerSubLabel="sold units"
+              totalLabel="Total Units Sold"
+              valueFormatter={(val) => `${val.toLocaleString()} units`}
+              onSortChange={handleDispositionSortChange}
+              footer={[
+                {
+                  label: "Gross Sales",
+                  value: formatCurrency(dispositionReport.summary.grossSalesAmount),
+                },
+                {
+                  label: "Refunds",
+                  value: formatCurrency(dispositionReport.summary.refundAmount),
+                  trend: {
+                    value: `${dispositionReport.summary.refundCount} refunds`,
+                    up: false,
+                  },
+                },
+                {
+                  label: "Net Sales",
+                  value: formatCurrency(dispositionReport.summary.netSalesAfterRefunds),
+                },
+                {
+                  label: "Retention Rate",
+                  value: `${dispositionReport.summary.retainedUnitRate}%`,
+                  trend: {
+                    value: `${dispositionReport.summary.retainedUnits} kept`,
+                    up: true,
+                  },
+                },
+              ]}
             />
 
-            <PieBreakdownCard
-              title="Payments Received"
-              description="Customer transaction distribution by payment method."
-              data={report.salesByPaymentMethod.map((item, i) => ({
-                label: PAYMENT_METHOD_LABEL[item.method],
-                amount: item.amount,
-                share: `${item.percentage}% · ${item.transactionCount} txns`,
-                color: CHART_COLORS[i % CHART_COLORS.length],
-                key: item.method,
-              }))}
-              config={paymentChartConfig}
-              totalLabel="Total Collected"
-              totalValue={formatCurrency(
-                report.salesByPaymentMethod.reduce((s, i) => s + i.amount, 0)
-              )}
+            {/* Chart 2: Sales by Channel */}
+            <PieChartCard
+              title="Sales by Channel"
+              description="Revenue and order volume distribution across marketing and retail channels."
+              badge="Channels"
+              data={channelReport.channels.map((item) => {
+                const channelMeta: Record<string, { label: string; color: string }> = {
+                  FACEBOOK: { label: "Facebook", color: "#1877f2" },
+                  WEBSITE: { label: "Website", color: "#10b981" },
+                  OFFLINE: { label: "Offline Store", color: "#f97316" },
+                  INSTAGRAM: { label: "Instagram", color: "#e1306c" },
+                }
+                const meta = channelMeta[item.channel] || {
+                  label: item.channel,
+                  color: "#3b82f6",
+                }
+                return {
+                  label: meta.label,
+                  value: item.amount,
+                  sublabel: `${item.percentage}% · ${item.salesCount} orders`,
+                  color: meta.color,
+                  key: item.channel,
+                }
+              })}
+              innerRadius={58}
+              outerRadius={88}
+              paddingAngle={4}
+              cornerRadius={6}
+              centerLabel={channelReport.totalSalesCount}
+              centerSubLabel="total orders"
+              totalLabel="Total Revenue"
+              valueFormatter={formatCurrency}
+              onSortChange={handleChannelSortChange}
+              footer={[
+                {
+                  label: "Total Revenue",
+                  value: formatCurrency(channelReport.totalSalesAmount),
+                },
+                {
+                  label: "Total Orders",
+                  value: channelReport.totalSalesCount.toLocaleString(),
+                },
+                {
+                  label: "Top Channel",
+                  value: `${channelReport.channels[0]?.channel ?? "Facebook"} (${channelReport.channels[0]?.percentage ?? 40}%)`,
+                  trend: {
+                    value: formatCurrency(channelReport.channels[0]?.amount ?? 5000),
+                    up: true,
+                  },
+                },
+              ]}
             />
           </div>
 
@@ -727,119 +900,6 @@ function FilterSelect({
   )
 }
 
-// ── Pie Breakdown Card ────────────────────────────────────────────────────────
-function PieBreakdownCard({
-  title,
-  description,
-  data,
-  config,
-  totalLabel,
-  totalValue,
-}: {
-  title: string
-  description: string
-  data: { label: string; amount: number; share: string; color: string; key: string }[]
-  config: ChartConfig
-  totalLabel: string
-  totalValue: string
-}) {
-  if (!data.length)
-    return (
-      <Card className="rounded-2xl border-border/70 shadow-sm">
-        <CardHeader>
-          <CardTitle className="text-base">{title}</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <EmptyChartMessage />
-        </CardContent>
-      </Card>
-    )
-
-  return (
-    <Card className="rounded-2xl border-border/70 shadow-sm">
-      <CardHeader className="pb-2">
-        <CardTitle className="text-base font-semibold">{title}</CardTitle>
-        <CardDescription className="text-xs">{description}</CardDescription>
-      </CardHeader>
-      <CardContent className="pt-2">
-        <div className="grid items-center gap-6 sm:grid-cols-[1fr_210px]">
-          <ChartContainer config={config} className="h-[210px] w-full">
-            <PieChart>
-              <ChartTooltip content={<ChartTooltipContent hideLabel />} />
-              <Pie
-                data={data}
-                dataKey="amount"
-                nameKey="label"
-                innerRadius={58}
-                outerRadius={88}
-                paddingAngle={3}
-                strokeWidth={0}
-              >
-                {data.map((entry) => (
-                  <Cell key={entry.key} fill={entry.color} />
-                ))}
-                <Label
-                  content={({ viewBox }) => {
-                    if (viewBox && "cx" in viewBox && "cy" in viewBox) {
-                      return (
-                        <text
-                          x={viewBox.cx}
-                          y={viewBox.cy}
-                          textAnchor="middle"
-                          dominantBaseline="middle"
-                        >
-                          <tspan
-                            x={viewBox.cx}
-                            y={(viewBox.cy ?? 0) - 6}
-                            className="fill-foreground text-sm font-bold"
-                          >
-                            {data.length}
-                          </tspan>
-                          <tspan
-                            x={viewBox.cx}
-                            y={(viewBox.cy ?? 0) + 10}
-                            className="fill-muted-foreground text-[10px]"
-                          >
-                            sources
-                          </tspan>
-                        </text>
-                      )
-                    }
-                  }}
-                />
-              </Pie>
-            </PieChart>
-          </ChartContainer>
-
-          <div className="space-y-2.5">
-            {data.map((item) => (
-              <div key={item.key} className="flex items-start justify-between gap-2 text-xs">
-                <div className="flex min-w-0 items-start gap-2">
-                  <span
-                    className="mt-1 size-2 shrink-0 rounded-full"
-                    style={{ background: item.color }}
-                  />
-                  <div className="min-w-0">
-                    <p className="truncate font-medium leading-tight">{item.label}</p>
-                    <p className="text-[11px] text-muted-foreground">{item.share}</p>
-                  </div>
-                </div>
-                <span className="shrink-0 font-semibold tabular-nums">
-                  {formatCurrency(item.amount)}
-                </span>
-              </div>
-            ))}
-            <div className="border-t border-border/70 pt-2 text-xs font-semibold flex justify-between">
-              <span className="text-muted-foreground">{totalLabel}</span>
-              <span>{totalValue}</span>
-            </div>
-          </div>
-        </div>
-      </CardContent>
-    </Card>
-  )
-}
-
 // ── Expense Rank Row ──────────────────────────────────────────────────────────
 function ExpenseRankRow({
   rank,
@@ -919,14 +979,6 @@ function ProductRow({
 }
 
 // ── Empty / Loading / Alert ───────────────────────────────────────────────────
-function EmptyChartMessage() {
-  return (
-    <div className="flex h-[200px] items-center justify-center rounded-xl border border-dashed text-xs text-muted-foreground">
-      No data available for the selected filters.
-    </div>
-  )
-}
-
 function ReportAlert({ children }: { children: React.ReactNode }) {
   return (
     <p

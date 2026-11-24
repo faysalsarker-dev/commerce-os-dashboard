@@ -40,6 +40,20 @@ export interface BarChartCardProps extends BaseChartCardProps, AxisConfig {
   radius?: number
   /** Show legend */
   showLegend?: boolean
+  /** When true, renders only the inner chart container without outer Card */
+  hideCardWrapper?: boolean
+  /** Custom header actions */
+  headerActions?: React.ReactNode
+  /** Extra top content rendered in the header */
+  topContent?: React.ReactNode
+  /** Hide the card header completely */
+  hideHeader?: boolean
+  /** Gap between bars in a category */
+  barGap?: number
+  /** Category gap percentage or pixels */
+  barCategoryGap?: string | number
+  /** Maximum bar width in px */
+  maxBarSize?: number
 }
 
 export function BarChartCard({
@@ -62,6 +76,13 @@ export function BarChartCard({
   hideGrid = false,
   xFormatter,
   yFormatter,
+  headerActions,
+  topContent,
+  hideHeader = false,
+  hideCardWrapper = false,
+  barGap = 2,
+  barCategoryGap = "20%",
+  maxBarSize = 28,
 }: BarChartCardProps) {
   const config: ChartConfig = Object.fromEntries(
     series.map(s => [s.key, { label: s.label, color: s.color }])
@@ -69,101 +90,145 @@ export function BarChartCard({
 
   const isVertical = layout === "vertical"
 
+  const chartElement = (
+    <ChartContainer config={config} className="w-full" style={{ height: chartHeight }}>
+      <BarChart
+        data={data}
+        layout={isVertical ? "vertical" : "horizontal"}
+        margin={{ left: isVertical ? 8 : 4, right: isVertical ? 20 : 12, top: 8, bottom: 0 }}
+        barGap={barGap}
+        barCategoryGap={barCategoryGap}
+      >
+        {!hideGrid && (
+          <CartesianGrid
+            vertical={isVertical}
+            horizontal={!isVertical}
+            strokeDasharray="3 3"
+            stroke="hsl(var(--border))"
+          />
+        )}
+        {!hideXAxis && !isVertical && (
+          <XAxis
+            dataKey={dataKey}
+            tickLine={false}
+            axisLine={false}
+            tickMargin={10}
+            minTickGap={28}
+            tickFormatter={xFormatter}
+            className="text-xs fill-muted-foreground"
+          />
+        )}
+        {!hideXAxis && isVertical && (
+          <XAxis
+            type="number"
+            tickLine={false}
+            axisLine={false}
+            tickFormatter={yFormatter}
+            className="text-xs fill-muted-foreground"
+          />
+        )}
+        {!hideYAxis && !isVertical && (
+          <YAxis
+            tickLine={false}
+            axisLine={false}
+            width={60}
+            tickFormatter={yFormatter}
+            className="text-xs fill-muted-foreground"
+          />
+        )}
+        {!hideYAxis && isVertical && (
+          <YAxis
+            type="category"
+            dataKey={dataKey}
+            tickLine={false}
+            axisLine={false}
+            width={110}
+            className="text-xs fill-muted-foreground"
+          />
+        )}
+        <ChartTooltip
+          content={
+            <ChartTooltipContent
+              labelFormatter={(val) => (xFormatter ? xFormatter(String(val)) : String(val))}
+              formatter={(value, name, item) => (
+                <div className="flex min-w-[130px] items-center justify-between gap-3 text-xs">
+                  <div className="flex items-center gap-1.5">
+                    <span
+                      className="size-2 rounded-full"
+                      style={{ backgroundColor: item.color }}
+                    />
+                    <span className="text-muted-foreground">
+                      {config[name as string]?.label || name}
+                    </span>
+                  </div>
+                  <span className="font-semibold tabular-nums">
+                    {yFormatter && typeof value === "number"
+                      ? yFormatter(value)
+                      : typeof value === "number"
+                      ? `৳${value.toLocaleString()}`
+                      : String(value)}
+                  </span>
+                </div>
+              )}
+            />
+          }
+        />
+        {showLegend && <ChartLegend content={<ChartLegendContent />} />}
+        {series.map(s => (
+          <Bar
+            key={s.key}
+            dataKey={s.key}
+            fill={s.color}
+            maxBarSize={maxBarSize}
+            radius={isVertical ? [0, radius, radius, 0] : [radius, radius, 0, 0]}
+          >
+            {multiColor && data.map((_, idx) => (
+              <Cell key={idx} fill={s.color} fillOpacity={0.85 - idx * 0.08} />
+            ))}
+            {showLabel && (
+              <LabelList
+                dataKey={s.key}
+                position={isVertical ? "right" : "top"}
+                className="fill-foreground text-[11px] font-medium"
+                formatter={(v: number) => (yFormatter ? yFormatter(v) : v)}
+              />
+            )}
+          </Bar>
+        ))}
+      </BarChart>
+    </ChartContainer>
+  )
+
+  if (hideCardWrapper) {
+    return chartElement
+  }
+
   return (
     <Card className={cn("rounded-2xl border-border/70 shadow-sm", className)}>
-      <CardHeader className="pb-2">
-        <div className="flex items-start justify-between gap-2">
-          <div className="space-y-0.5">
-            <CardTitle className="text-base font-semibold">{title}</CardTitle>
-            {description && (
-              <CardDescription className="text-xs">{description}</CardDescription>
-            )}
+      {!hideHeader && (title || headerActions || topContent) && (
+        <CardHeader className="gap-4 pb-2">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="space-y-0.5">
+              {title && <CardTitle className="text-base font-semibold">{title}</CardTitle>}
+              {description && (
+                <CardDescription className="text-xs">{description}</CardDescription>
+              )}
+            </div>
+            <div className="flex items-center gap-2">
+              {badge && (
+                <span className="shrink-0 rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">
+                  {badge}
+                </span>
+              )}
+              {headerActions}
+            </div>
           </div>
-          {badge && (
-            <span className="shrink-0 rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">
-              {badge}
-            </span>
-          )}
-        </div>
-      </CardHeader>
+          {topContent}
+        </CardHeader>
+      )}
 
-      <CardContent className="pb-0">
-        <ChartContainer config={config} className="w-full" style={{ height: chartHeight }}>
-          <BarChart
-            data={data}
-            layout={isVertical ? "vertical" : "horizontal"}
-            margin={{ left: isVertical ? 8 : 0, right: isVertical ? 20 : 4, top: 8, bottom: 0 }}
-          >
-            {!hideGrid && (
-              <CartesianGrid
-                vertical={isVertical}
-                horizontal={!isVertical}
-                strokeDasharray="3 3"
-                stroke="hsl(var(--border))"
-              />
-            )}
-            {!hideXAxis && !isVertical && (
-              <XAxis
-                dataKey={dataKey}
-                tickLine={false}
-                axisLine={false}
-                tickMargin={8}
-                tickFormatter={xFormatter}
-                className="text-xs fill-muted-foreground"
-              />
-            )}
-            {!hideXAxis && isVertical && (
-              <XAxis
-                type="number"
-                tickLine={false}
-                axisLine={false}
-                tickFormatter={yFormatter}
-                className="text-xs fill-muted-foreground"
-              />
-            )}
-            {!hideYAxis && !isVertical && (
-              <YAxis
-                tickLine={false}
-                axisLine={false}
-                width={52}
-                tickFormatter={yFormatter}
-                className="text-xs fill-muted-foreground"
-              />
-            )}
-            {!hideYAxis && isVertical && (
-              <YAxis
-                type="category"
-                dataKey={dataKey}
-                tickLine={false}
-                axisLine={false}
-                width={110}
-                className="text-xs fill-muted-foreground"
-              />
-            )}
-            <ChartTooltip content={<ChartTooltipContent />} />
-            {showLegend && <ChartLegend content={<ChartLegendContent />} />}
-            {series.map(s => (
-              <Bar
-                key={s.key}
-                dataKey={s.key}
-                fill={s.color}
-                radius={isVertical ? [0, radius, radius, 0] : [radius, radius, 0, 0]}
-              >
-                {multiColor && data.map((_, idx) => (
-                  <Cell key={idx} fill={s.color} fillOpacity={0.85 - idx * 0.08} />
-                ))}
-                {showLabel && (
-                  <LabelList
-                    dataKey={s.key}
-                    position={isVertical ? "right" : "top"}
-                    className="fill-foreground text-[11px] font-medium"
-                    formatter={(v: number) => yFormatter ? yFormatter(v) : v}
-                  />
-                )}
-              </Bar>
-            ))}
-          </BarChart>
-        </ChartContainer>
+      <CardContent className="pb-0 pt-4">
+        {chartElement}
       </CardContent>
 
       {footer && footer.length > 0 && (

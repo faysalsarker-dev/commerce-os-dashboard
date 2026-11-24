@@ -1,16 +1,5 @@
 import { useMemo, useState } from "react"
 import {
-  Area,
-  AreaChart,
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Line,
-  LineChart,
-  XAxis,
-  YAxis,
-} from "recharts"
-import {
   BarChart2,
   Calendar as CalendarIcon,
   Check,
@@ -25,15 +14,12 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
-import {
-  ChartContainer,
-  ChartTooltip,
-  ChartTooltipContent,
-  type ChartConfig,
-} from "@/components/ui/chart"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { cn } from "@/lib/utils"
+import { LineChartCard } from "./LineChartCard"
+import { BarChartCard } from "./BarChartCard"
+import type { ChartDataPoint } from "./types"
 
 export type TimeframePeriod = "7d" | "30d" | "90d" | "1y" | "custom"
 export type ChartDisplayType = "bar" | "line" | "area"
@@ -84,13 +70,13 @@ export interface FullWidthOverviewChartCardProps {
 }
 
 const DEFAULT_METRICS: MetricDefinition[] = [
-  { key: "sales",   label: "Total Sales",   color: "var(--color-primary, #3b82f6)", trend: { value: "14.2%", up: true } },
-  { key: "income",  label: "Earnings",      color: "#10b981", trend: { value: "9.8%",  up: true } },
-  { key: "expense", label: "Expenses",      color: "#f59e0b", trend: { value: "3.5%",  up: false } },
+  { key: "sales",   label: "Total Sales",   color: "#3b82f6", trend: { value: "14.2%", up: true } },
+  { key: "income",  label: "Earnings",      color: "#22c55e", trend: { value: "9.8%",  up: true } },
+  { key: "expense", label: "Expenses",      color: "#ef4444", trend: { value: "3.5%",  up: false } },
   { key: "netFlow", label: "Net Cash Flow", color: "#8b5cf6", trend: { value: "18.1%", up: true } },
 ]
 
-export function FullWidthOverviewChartCard({
+export function MainChart({
   data,
   dataKey = "date",
   title = "Revenue & Sales Analytics",
@@ -98,7 +84,7 @@ export function FullWidthOverviewChartCard({
   metrics = DEFAULT_METRICS,
   initialActiveMetrics,
   period = "30d",
-  defaultChartType = "bar",
+  defaultChartType = "line",
   onPeriodChange,
   customDateFrom = "",
   customDateTo = "",
@@ -113,6 +99,16 @@ export function FullWidthOverviewChartCard({
   const [activeMetrics, setActiveMetrics] = useState<string[]>(
     () => initialActiveMetrics ?? allMetricKeys
   )
+
+  const activeSeries = useMemo(() => {
+    return metrics
+      .filter((m) => activeMetrics.includes(m.key))
+      .map((m) => ({
+        key: m.key,
+        label: m.label,
+        color: m.color,
+      }))
+  }, [metrics, activeMetrics])
 
   const [chartType, setChartType] = useState<ChartDisplayType>(defaultChartType)
   const [currentPeriod, setCurrentPeriod] = useState<TimeframePeriod>(period)
@@ -163,15 +159,6 @@ export function FullWidthOverviewChartCard({
     }
   }
 
-  // Build chart config
-  const chartConfig = useMemo(() => {
-    const cfg: ChartConfig = {}
-    metrics.forEach((m) => {
-      cfg[m.key] = { label: m.label, color: m.color }
-    })
-    return cfg
-  }, [metrics])
-
   // Format compact currency
   const formatCompact = (val: number) => {
     if (compactFormatter) return compactFormatter(val)
@@ -194,15 +181,15 @@ export function FullWidthOverviewChartCard({
   }
 
   const periodsList: { key: TimeframePeriod; label: string }[] = [
-    { key: "7d",     label: "7D" },
-    { key: "30d",    label: "30D" },
-    { key: "90d",    label: "90D" },
-    { key: "1y",     label: "1Y" },
+    { key: "7d", label: "7D" },
+    { key: "30d", label: "30D" },
+    { key: "90d", label: "90D" },
+    { key: "1y", label: "1Y" },
     { key: "custom", label: "Custom" },
   ]
 
   return (
-    <Card className={cn("w-full overflow-hidden rounded-2xl border-border/70 shadow-sm", className)}>
+    <Card className={cn("w-full overflow-hidden rounded-2xl ", className)}>
       {/* ── Top Header Bar ── */}
       <CardHeader className="gap-4 pb-0 pt-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -309,7 +296,7 @@ export function FullWidthOverviewChartCard({
         )}
 
         {/* ── Integrated Interactive KPI Tabs ── */}
-        <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
+        <div className="mt-2 grid grid-cols-2 gap-0 sm:grid-cols-4 sm:gap-0">
           {metrics.map((m) => {
             const isSelected = activeMetrics.includes(m.key)
             const total = metricTotals[m.key] || 0
@@ -319,7 +306,7 @@ export function FullWidthOverviewChartCard({
                 type="button"
                 onClick={() => toggleMetric(m.key)}
                 className={cn(
-                  "group relative flex flex-col items-start rounded-2xl border p-3.5 text-left transition-all",
+                  "group relative flex flex-col items-start  border p-3.5 text-left transition-all",
                   isSelected
                     ? "border-border/80 bg-card shadow-xs ring-1 ring-primary/20"
                     : "border-border/40 bg-muted/20 opacity-60 hover:opacity-100 hover:border-border/60"
@@ -383,185 +370,43 @@ export function FullWidthOverviewChartCard({
       {/* ── Chart Body ── */}
       <CardContent className="pt-6">
         {data.length ? (
-          <ChartContainer config={chartConfig} className="w-full" style={{ height: chartHeight }}>
-            {chartType === "bar" ? (
-              <BarChart
-                data={data}
-                margin={{ left: 4, right: 12, top: 8, bottom: 0 }}
-                barGap={2}
-                barCategoryGap="20%"
-              >
-                <CartesianGrid vertical={false} strokeDasharray="3 3" stroke="hsl(var(--border))" />
-                <XAxis
-                  dataKey={dataKey}
-                  tickLine={false}
-                  axisLine={false}
-                  tickMargin={10}
-                  minTickGap={28}
-                  tickFormatter={defaultXFormatter}
-                  className="text-xs fill-muted-foreground"
-                />
-                <YAxis
-                  tickLine={false}
-                  axisLine={false}
-                  width={60}
-                  tickFormatter={yFormatter || formatCompact}
-                  className="text-xs fill-muted-foreground"
-                />
-                <ChartTooltip
-                  content={
-                    <ChartTooltipContent
-                      labelFormatter={(val) => defaultXFormatter(String(val))}
-                      formatter={(value, name, item) => (
-                        <div className="flex min-w-[130px] items-center justify-between gap-3 text-xs">
-                          <div className="flex items-center gap-1.5">
-                            <span
-                              className="size-2 rounded-full"
-                              style={{ backgroundColor: item.color }}
-                            />
-                            <span className="text-muted-foreground">
-                              {chartConfig[name as string]?.label || name}
-                            </span>
-                          </div>
-                          <span className="font-semibold tabular-nums">
-                            ৳{Number(value).toLocaleString()}
-                          </span>
-                        </div>
-                      )}
-                    />
-                  }
-                />
-                {metrics.map((m) => {
-                  if (!activeMetrics.includes(m.key)) return null
-                  return (
-                    <Bar
-                      key={m.key}
-                      dataKey={m.key}
-                      fill={m.color}
-                      radius={[4, 4, 0, 0]}
-                      maxBarSize={28}
-                    />
-                  )
-                })}
-              </BarChart>
-            ) : chartType === "line" ? (
-              <LineChart data={data} margin={{ left: 4, right: 12, top: 8, bottom: 0 }}>
-                <CartesianGrid vertical={false} strokeDasharray="3 3" stroke="hsl(var(--border))" />
-                <XAxis
-                  dataKey={dataKey}
-                  tickLine={false}
-                  axisLine={false}
-                  tickMargin={10}
-                  minTickGap={28}
-                  tickFormatter={defaultXFormatter}
-                  className="text-xs fill-muted-foreground"
-                />
-                <YAxis
-                  tickLine={false}
-                  axisLine={false}
-                  width={60}
-                  tickFormatter={yFormatter || formatCompact}
-                  className="text-xs fill-muted-foreground"
-                />
-                <ChartTooltip
-                  content={
-                    <ChartTooltipContent
-                      labelFormatter={(val) => defaultXFormatter(String(val))}
-                      formatter={(value, name, item) => (
-                        <div className="flex min-w-[130px] items-center justify-between gap-3 text-xs">
-                          <div className="flex items-center gap-1.5">
-                            <span
-                              className="size-2 rounded-full"
-                              style={{ backgroundColor: item.color }}
-                            />
-                            <span className="text-muted-foreground">
-                              {chartConfig[name as string]?.label || name}
-                            </span>
-                          </div>
-                          <span className="font-semibold tabular-nums">
-                            ৳{Number(value).toLocaleString()}
-                          </span>
-                        </div>
-                      )}
-                    />
-                  }
-                />
-                {metrics.map((m) => {
-                  if (!activeMetrics.includes(m.key)) return null
-                  return (
-                    <Line
-                      key={m.key}
-                      dataKey={m.key}
-                      type="monotone"
-                      stroke={m.color}
-                      strokeWidth={2.5}
-                      dot={false}
-                      activeDot={{
-                        r: 5,
-                        fill: m.color,
-                        strokeWidth: 2,
-                        stroke: "hsl(var(--background))",
-                      }}
-                    />
-                  )
-                })}
-              </LineChart>
-            ) : (
-              <AreaChart data={data} margin={{ left: 4, right: 12, top: 8, bottom: 0 }}>
-                <defs>
-                  {metrics.map((m) => (
-                    <linearGradient key={m.key} id={`clean-area-${m.key}`} x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor={m.color} stopOpacity={0.2} />
-                      <stop offset="95%" stopColor={m.color} stopOpacity={0.0} />
-                    </linearGradient>
-                  ))}
-                </defs>
-                <CartesianGrid vertical={false} strokeDasharray="3 3" stroke="hsl(var(--border))" />
-                <XAxis
-                  dataKey={dataKey}
-                  tickLine={false}
-                  axisLine={false}
-                  tickMargin={10}
-                  minTickGap={28}
-                  tickFormatter={defaultXFormatter}
-                  className="text-xs fill-muted-foreground"
-                />
-                <YAxis
-                  tickLine={false}
-                  axisLine={false}
-                  width={60}
-                  tickFormatter={yFormatter || formatCompact}
-                  className="text-xs fill-muted-foreground"
-                />
-                <ChartTooltip
-                  content={
-                    <ChartTooltipContent
-                      labelFormatter={(val) => defaultXFormatter(String(val))}
-                    />
-                  }
-                />
-                {metrics.map((m) => {
-                  if (!activeMetrics.includes(m.key)) return null
-                  return (
-                    <Area
-                      key={m.key}
-                      dataKey={m.key}
-                      type="monotone"
-                      stroke={m.color}
-                      fill={`url(#clean-area-${m.key})`}
-                      strokeWidth={2}
-                    />
-                  )
-                })}
-              </AreaChart>
-            )}
-          </ChartContainer>
+          chartType === "line" ? (
+            <LineChartCard
+              hideCardWrapper
+              title={title}
+              data={data as ChartDataPoint[]}
+              series={activeSeries}
+              dataKey={dataKey}
+              chartHeight={chartHeight}
+              xFormatter={defaultXFormatter}
+              yFormatter={yFormatter || formatCompact}
+              curveType="natural"
+              showGradient={true}
+              showDots={false}
+            />
+          ) : (
+            <BarChartCard
+              hideCardWrapper
+              title={title}
+              data={data as ChartDataPoint[]}
+              series={activeSeries}
+              dataKey={dataKey}
+              chartHeight={chartHeight}
+              xFormatter={defaultXFormatter}
+              yFormatter={yFormatter || formatCompact}
+              radius={4}
+              barGap={2}
+              barCategoryGap="20%"
+              maxBarSize={28}
+            />
+          )
         ) : (
           <div className="flex h-[280px] items-center justify-center rounded-xl border border-dashed text-sm text-muted-foreground">
             No chart data available for this range.
           </div>
         )}
       </CardContent>
+
     </Card>
   )
 }

@@ -22,8 +22,8 @@ export interface ChartFooterStat {
 // ─── Shared card prop contracts ───────────────────────────────────────────────
 
 export interface BaseChartCardProps {
-  /** Card header title */
-  title: string
+  /** Card header title (optional) */
+  title?: string
   /** Card header description (optional) */
   description?: string
   /** Height of the chart area in px (default 240) */

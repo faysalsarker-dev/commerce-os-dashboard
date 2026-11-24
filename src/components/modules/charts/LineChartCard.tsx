@@ -1,7 +1,7 @@
 import {
+  Area,
+  AreaChart,
   CartesianGrid,
-  Line,
-  LineChart,
   ReferenceLine,
   XAxis,
   YAxis,
@@ -35,6 +35,12 @@ export interface LineChartCardProps extends BaseChartCardProps, AxisConfig {
   referenceLine?: { value: number; label?: string; color?: string }
   /** Show legend */
   showLegend?: boolean
+  /** Curve interpolation: "natural" (smooth organic wave like screenshot), "monotone", or "linear" */
+  curveType?: "natural" | "monotone" | "linear"
+  /** Whether to show the subtle gradient under-fill (default true, matching modern wave area design) */
+  showGradient?: boolean
+  /** When true, renders only the inner chart container without outer Card */
+  hideCardWrapper?: boolean
 }
 
 export function LineChartCard({
@@ -55,78 +61,159 @@ export function LineChartCard({
   hideGrid = false,
   xFormatter,
   yFormatter,
+  headerActions,
+  topContent,
+  hideHeader = false,
+  curveType = "natural",
+  showGradient = true,
+  hideCardWrapper = false,
 }: LineChartCardProps) {
   const config: ChartConfig = Object.fromEntries(
     series.map(s => [s.key, { label: s.label, color: s.color }])
   )
 
+  const chartElement = (
+    <ChartContainer config={config} className="w-full" style={{ height: chartHeight }}>
+      <AreaChart data={data} margin={{ left: 0, right: 6, top: 12, bottom: 0 }}>
+        <defs>
+          {showGradient &&
+            series.map((s) => (
+              <linearGradient
+                key={s.key}
+                id={`line-area-grad-${s.key}`}
+                x1="0"
+                y1="0"
+                x2="0"
+                y2="1"
+              >
+                <stop offset="0%" stopColor={s.color} stopOpacity={0.28} />
+                <stop offset="65%" stopColor={s.color} stopOpacity={0.08} />
+                <stop offset="100%" stopColor={s.color} stopOpacity={0.0} />
+              </linearGradient>
+            ))}
+        </defs>
+
+        {!hideGrid && (
+          <CartesianGrid
+            vertical={false}
+            stroke="hsl(var(--border))"
+            strokeOpacity={0.5}
+            strokeDasharray="none"
+          />
+        )}
+
+        {!hideXAxis && (
+          <XAxis
+            dataKey={dataKey}
+            tickLine={false}
+            axisLine={false}
+            tickMargin={12}
+            minTickGap={24}
+            tickFormatter={xFormatter}
+            className="text-xs fill-muted-foreground"
+          />
+        )}
+
+        {!hideYAxis && (
+          <YAxis
+            tickLine={false}
+            axisLine={false}
+            width={56}
+            tickFormatter={yFormatter}
+            className="text-xs fill-muted-foreground"
+          />
+        )}
+
+        <ChartTooltip
+          content={
+            <ChartTooltipContent
+              labelFormatter={(val) => (xFormatter ? xFormatter(String(val)) : String(val))}
+              formatter={(value, name, item) => (
+                <div className="flex min-w-[130px] items-center justify-between gap-3 text-xs">
+                  <div className="flex items-center gap-1.5">
+                    <span
+                      className="size-2 rounded-full"
+                      style={{ backgroundColor: item.color }}
+                    />
+                    <span className="text-muted-foreground">
+                      {config[name as string]?.label || name}
+                    </span>
+                  </div>
+                  <span className="font-semibold tabular-nums">
+                    {yFormatter && typeof value === "number"
+                      ? yFormatter(value)
+                      : typeof value === "number"
+                      ? `৳${value.toLocaleString()}`
+                      : String(value)}
+                  </span>
+                </div>
+              )}
+            />
+          }
+        />
+
+        {showLegend && <ChartLegend content={<ChartLegendContent />} />}
+
+        {referenceLine && (
+          <ReferenceLine
+            y={referenceLine.value}
+            stroke={referenceLine.color ?? "hsl(var(--muted-foreground))"}
+            strokeDasharray="4 4"
+            label={referenceLine.label ? { value: referenceLine.label, position: "right", fontSize: 11 } : undefined}
+          />
+        )}
+
+        {series.map(s => (
+          <Area
+            key={s.key}
+            dataKey={s.key}
+            type={curveType}
+            stroke={s.color}
+            strokeWidth={2}
+            fill={showGradient ? `url(#line-area-grad-${s.key})` : "transparent"}
+            dot={showDots ? { r: 3, fill: s.color, strokeWidth: 0 } : false}
+            activeDot={{
+              r: 5,
+              fill: s.color,
+              strokeWidth: 2,
+              stroke: "hsl(var(--background))",
+            }}
+          />
+        ))}
+      </AreaChart>
+    </ChartContainer>
+  )
+
+  if (hideCardWrapper) {
+    return chartElement
+  }
+
   return (
     <Card className={cn("rounded-2xl border-border/70 shadow-sm", className)}>
-      <CardHeader className="pb-2">
-        <div className="flex items-start justify-between gap-2">
-          <div className="space-y-0.5">
-            <CardTitle className="text-base font-semibold">{title}</CardTitle>
-            {description && (
-              <CardDescription className="text-xs">{description}</CardDescription>
-            )}
+      {!hideHeader && (title || headerActions || topContent) && (
+        <CardHeader className="gap-4 pb-2">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="space-y-0.5">
+              {title && <CardTitle className="text-base font-semibold">{title}</CardTitle>}
+              {description && (
+                <CardDescription className="text-xs">{description}</CardDescription>
+              )}
+            </div>
+            <div className="flex items-center gap-2">
+              {badge && (
+                <span className="shrink-0 rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">
+                  {badge}
+                </span>
+              )}
+              {headerActions}
+            </div>
           </div>
-          {badge && (
-            <span className="shrink-0 rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">
-              {badge}
-            </span>
-          )}
-        </div>
-      </CardHeader>
+          {topContent}
+        </CardHeader>
+      )}
 
-      <CardContent className="pb-0">
-        <ChartContainer config={config} className="w-full" style={{ height: chartHeight }}>
-          <LineChart data={data} margin={{ left: 0, right: 4, top: 8, bottom: 0 }}>
-            {!hideGrid && (
-              <CartesianGrid vertical={false} strokeDasharray="3 3" stroke="hsl(var(--border))" />
-            )}
-            {!hideXAxis && (
-              <XAxis
-                dataKey={dataKey}
-                tickLine={false}
-                axisLine={false}
-                tickMargin={8}
-                minTickGap={24}
-                tickFormatter={xFormatter}
-                className="text-xs fill-muted-foreground"
-              />
-            )}
-            {!hideYAxis && (
-              <YAxis
-                tickLine={false}
-                axisLine={false}
-                width={52}
-                tickFormatter={yFormatter}
-                className="text-xs fill-muted-foreground"
-              />
-            )}
-            <ChartTooltip content={<ChartTooltipContent />} />
-            {showLegend && <ChartLegend content={<ChartLegendContent />} />}
-            {referenceLine && (
-              <ReferenceLine
-                y={referenceLine.value}
-                stroke={referenceLine.color ?? "hsl(var(--muted-foreground))"}
-                strokeDasharray="4 4"
-                label={referenceLine.label ? { value: referenceLine.label, position: "right", fontSize: 11 } : undefined}
-              />
-            )}
-            {series.map(s => (
-              <Line
-                key={s.key}
-                dataKey={s.key}
-                type="monotone"
-                stroke={s.color}
-                strokeWidth={2.5}
-                dot={showDots ? { r: 3, fill: s.color, strokeWidth: 0 } : false}
-                activeDot={{ r: 5, fill: s.color, strokeWidth: 2, stroke: "hsl(var(--background))" }}
-              />
-            ))}
-          </LineChart>
-        </ChartContainer>
+      <CardContent className="pb-0 pt-4">
+        {chartElement}
       </CardContent>
 
       {footer && footer.length > 0 && (
