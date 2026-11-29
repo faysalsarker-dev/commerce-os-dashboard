@@ -1,610 +1,199 @@
-import { useMemo, useState } from "react"
-import { motion } from "framer-motion"
-import {
-  BadgeCheck,
-  Banknote,
-  CalendarDays,
-  Camera,
-  CreditCard,
-  Mail,
-  Phone,
-  ReceiptText,
-  RotateCcw,
-  ShieldCheck,
-  ShoppingBag,
-  Wallet,
-} from "lucide-react"
+import { useState } from "react";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { BriefcaseBusiness, CalendarDays, KeyRound, Mail, MapPin, Phone, UserRound, Wallet } from "lucide-react";
+import { useForm } from "react-hook-form";
+import { toast } from "sonner";
 
-import type { User } from "@/types/data-types/user/user.type"
+import { PageContainer } from "@/components/shared/common";
+import { StatusBadge, UserAvatar } from "@/components/modules/user";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { useUpdatePasswordMutation } from "@/redux/hooks";
+import { updatePasswordSchema, type UpdatePasswordSchema } from "@/types/validations/auth/auth";
+import type { ApiError } from "@/types/shared";
+import type { SalaryRecord } from "@/types/data-types/user/salary-record.type";
+import type { User } from "@/types/data-types/user/user.type";
+import { useGetUserProfileQuery } from "@/redux/hooks";
+import { formatCurrency } from "@/lib/formatCurrency";
+import { formatDate, formatMonthYear } from "@/lib/format";
+import defaultUserImage from "@/assets/system/commerce-os-user.png";
 
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
-import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
-import { Separator } from "@/components/ui/separator"
-import { Skeleton } from "@/components/ui/skeleton"
-import { useGetUserProfileQuery } from "@/redux/hooks"
-import { cn } from "@/lib/utils"
-import userImage from "@/assets/system/commerce-os-user.png"
-
-const MONTHS = [
-  "January",
-  "February",
-  "March",
-  "April",
-  "May",
-  "June",
-  "July",
-  "August",
-  "September",
-  "October",
-  "November",
-  "December",
-]
-
-const toNumber = (value: number | string | null | undefined) =>
-  Number(value ?? 0)
-
-const formatMoney = (value: number | string | null | undefined) =>
-  new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "BDT",
-    maximumFractionDigits: 0,
-  }).format(toNumber(value))
-
-const formatDate = (value?: string | Date | null) =>
-  value
-    ? new Date(value).toLocaleDateString("en-US", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-      })
-    : "—"
-
-const formatDateTime = (value?: string | Date | null) =>
-  value
-    ? new Date(value).toLocaleString("en-US", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-      })
-    : "—"
-
-const getInitials = (name?: string | null) =>
-  name
-    ?.split(" ")
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase())
-    .join("") || "U"
-
-function StatusBadge({ status }: { status?: string | null }) {
-  const label = status ?? "Unknown"
-  const normalized = label.toUpperCase()
-
+function Detail({ icon: Icon, label, value }: { icon: typeof UserRound; label: string; value?: string | null }) {
   return (
-    <Badge
-      variant="outline"
-      className={cn(
-        "rounded-full px-2.5 py-1 text-[10px] font-semibold tracking-wide uppercase",
-        normalized === "ACTIVE" &&
-          "border-emerald-500/20 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
-        normalized === "PAID" &&
-          "border-emerald-500/20 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
-        normalized !== "ACTIVE" &&
-          normalized !== "PAID" &&
-          "border-muted-foreground/20 bg-muted text-muted-foreground"
-      )}
-    >
-      {label.replace(/_/g, " ")}
-    </Badge>
-  )
-}
-
-function StatCard({
-  icon: Icon,
-  label,
-  value,
-  description,
-}: {
-  icon: React.ElementType
-  label: string
-  value: string
-  description?: string
-}) {
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      className="rounded-2xl border bg-card p-4 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md"
-    >
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-[10px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
-            {label}
-          </p>
-
-          <p className="mt-2 truncate text-xl font-bold tracking-tight">
-            {value}
-          </p>
-        </div>
-
-        <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-          <Icon className="size-[18px]" strokeWidth={1.8} />
-        </div>
-      </div>
-
-      {description && (
-        <p className="mt-3 text-xs text-muted-foreground">{description}</p>
-      )}
-    </motion.div>
-  )
-}
-
-function InfoItem({
-  icon: Icon,
-  label,
-  value,
-}: {
-  icon: React.ElementType
-  label: string
-  value: React.ReactNode
-}) {
-  return (
-    <div className="flex items-center gap-3 py-3.5">
-      <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground">
-        <Icon className="size-4" strokeWidth={1.8} />
-      </div>
-
-      <div className="min-w-0 flex-1">
-        <p className="text-[10px] font-semibold tracking-wider text-muted-foreground uppercase">
-          {label}
-        </p>
-
-        <p className="mt-1 truncate text-sm font-medium">{value || "—"}</p>
+    <div className="flex min-w-0 items-start gap-3 py-3">
+      <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+        <Icon className="size-4" />
+      </span>
+      <div className="min-w-0">
+        <p className="text-xs text-muted-foreground">{label}</p>
+        <p className="mt-1 wrap-break-word text-sm font-medium">{value || "Not provided"}</p>
       </div>
     </div>
-  )
+  );
 }
 
-function Section({
-  title,
-  children,
-}: {
-  title: string
-  children: React.ReactNode
-}) {
+function SalaryHistory({ records }: { records: SalaryRecord[] }) {
+  if (!records.length) {
+    return <p className="py-8 text-center text-sm text-muted-foreground">No salary records available.</p>;
+  }
+
   return (
-    <section className="overflow-hidden rounded-2xl border bg-card shadow-sm">
-      <div className="border-b px-5 py-4">
-        <h2 className="text-sm font-semibold tracking-tight">{title}</h2>
-      </div>
-
-      {children}
-    </section>
-  )
-}
-
-function ProfileSkeleton() {
-  return (
-    <div className="mx-auto w-full max-w-6xl space-y-5 px-4 py-6 sm:px-6">
-      <div className="overflow-hidden rounded-3xl border bg-card">
-        <Skeleton className="h-28 rounded-none" />
-
-        <div className="flex flex-col gap-5 px-5 pb-6 md:flex-row md:items-end md:justify-between">
-          <div className="-mt-14 flex items-end gap-4">
-            <Skeleton className="size-28 rounded-2xl border-4 border-card" />
-
-            <div className="space-y-2 pb-1">
-              <Skeleton className="h-6 w-36" />
-              <Skeleton className="h-4 w-48" />
-            </div>
+    <div className="divide-y">
+      {records.map((record) => (
+        <article key={record.id} className="grid gap-3 py-4 sm:grid-cols-[1fr_auto_auto] sm:items-center">
+          <div>
+            <p className="font-medium">{formatMonthYear(record.month, record.year)}</p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Base {formatCurrency(Number(record.baseSalary) || 0)}
+              {Number(record.bonus) > 0 && ` · Bonus ${formatCurrency(Number(record.bonus))}`}
+              {Number(record.deduction) > 0 && ` · Deduction ${formatCurrency(Number(record.deduction))}`}
+            </p>
+            {record.notes && <p className="mt-1 text-xs text-muted-foreground">{record.notes}</p>}
           </div>
-
-          <Skeleton className="h-10 w-36 rounded-xl" />
-        </div>
-      </div>
-
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {Array.from({ length: 4 }).map((_, index) => (
-          <div key={index} className="rounded-2xl border bg-card p-4">
-            <div className="flex justify-between">
-              <div className="space-y-2">
-                <Skeleton className="h-3 w-20" />
-                <Skeleton className="h-6 w-28" />
-              </div>
-
-              <Skeleton className="size-10 rounded-xl" />
-            </div>
-
-            <Skeleton className="mt-4 h-3 w-24" />
+          <p className="text-base font-semibold tabular-nums">{formatCurrency(Number(record.netPay) || 0)}</p>
+          <div className="flex items-center gap-2 sm:justify-end">
+            <StatusBadge value={record.status} />
+            {record.status === "PAID" && record.paidAt && (
+              <span className="text-xs text-muted-foreground">{formatDate(record.paidAt)}</span>
+            )}
           </div>
-        ))}
-      </div>
-
-      <div className="grid gap-5 lg:grid-cols-[340px_minmax(0,1fr)]">
-        <div className="space-y-5">
-          <div className="rounded-2xl border bg-card p-5">
-            <Skeleton className="h-5 w-32" />
-
-            <div className="mt-4 space-y-1">
-              {Array.from({ length: 4 }).map((_, index) => (
-                <div key={index} className="flex gap-3 py-3.5">
-                  <Skeleton className="size-9 rounded-xl" />
-                  <div className="flex-1 space-y-2">
-                    <Skeleton className="h-2.5 w-20" />
-                    <Skeleton className="h-4 w-32" />
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className="rounded-2xl border bg-card p-5">
-            <Skeleton className="h-5 w-36" />
-
-            <div className="mt-4 space-y-1">
-              {Array.from({ length: 3 }).map((_, index) => (
-                <div key={index} className="flex gap-3 py-3.5">
-                  <Skeleton className="size-9 rounded-xl" />
-                  <div className="flex-1 space-y-2">
-                    <Skeleton className="h-2.5 w-20" />
-                    <Skeleton className="h-4 w-36" />
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        <div className="space-y-5">
-          <div className="rounded-2xl border bg-card p-5">
-            <Skeleton className="h-5 w-36" />
-
-            <div className="mt-5 grid gap-3 sm:grid-cols-2">
-              {Array.from({ length: 4 }).map((_, index) => (
-                <Skeleton key={index} className="h-24 rounded-xl" />
-              ))}
-            </div>
-          </div>
-
-          <div className="rounded-2xl border bg-card p-5">
-            <Skeleton className="h-5 w-28" />
-            <div className="mt-5 space-y-3">
-              {Array.from({ length: 3 }).map((_, index) => (
-                <Skeleton key={index} className="h-16 rounded-xl" />
-              ))}
-            </div>
-          </div>
-        </div>
-      </div>
+        </article>
+      ))}
     </div>
-  )
+  );
 }
 
-function ProfilePage() {
-  const { data, isLoading, isError } = useGetUserProfileQuery(undefined)
-const user = data?.data as User | undefined
-  const [imageOpen, setImageOpen] = useState(false)
+function PasswordDialog() {
+  const [open, setOpen] = useState(false);
+  const [updatePassword, { isLoading }] = useUpdatePasswordMutation();
+  const form = useForm<UpdatePasswordSchema>({
+    resolver: zodResolver(updatePasswordSchema),
+    defaultValues: { currentPassword: "", newPassword: "", confirmPassword: "" },
+  });
 
-  const salaryRecords = useMemo(
-    () =>
-      [...(user?.salaryRecords ?? [])].sort(
-        (a, b) =>
-          (b?.year ?? 0) - (a?.year ?? 0) || (b?.month ?? 0) - (a?.month ?? 0)
-      ),
-    [user?.salaryRecords]
-  )
+  async function onSubmit(values: UpdatePasswordSchema) {
+    try {
+      const response = await updatePassword({
+        currentPassword: values.currentPassword,
+        newPassword: values.newPassword,
+      }).unwrap();
+      toast.success(response?.message || "Password updated successfully");
+      form.reset();
+      setOpen(false);
+    } catch (error) {
+      const apiError = error as ApiError;
+      toast.error(apiError?.data?.message || "Unable to update password");
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={(nextOpen) => { setOpen(nextOpen); if (!nextOpen) form.reset(); }}>
+      <DialogTrigger render={<Button variant="outline"><KeyRound className="mr-2 size-4" /> Update password</Button>} />
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Update password</DialogTitle>
+          <DialogDescription>Enter your current password and choose a new one.</DialogDescription>
+        </DialogHeader>
+        <form id="update-password-form" onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+          {([
+            ["currentPassword", "Current password"],
+            ["newPassword", "New password"],
+            ["confirmPassword", "Confirm new password"],
+          ] as const).map(([name, label]) => (
+            <div key={name} className="space-y-2">
+              <label htmlFor={name} className="text-sm font-medium">{label}</label>
+              <Input id={name} type="password" autoComplete={name === "currentPassword" ? "current-password" : "new-password"} {...form.register(name)} />
+              {form.formState.errors[name] && <p className="text-xs text-destructive">{form.formState.errors[name]?.message}</p>}
+            </div>
+          ))}
+        </form>
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={isLoading}>Cancel</Button>
+          <Button type="submit" form="update-password-form" disabled={isLoading}>{isLoading ? "Updating…" : "Save password"}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export default function ProfilePage() {
+  const { data, isLoading, isError, refetch } = useGetUserProfileQuery(undefined);
+  const user = data?.data as User | undefined;
 
   if (isLoading) {
-    return <ProfileSkeleton />
+    return <PageContainer className="mx-auto max-w-5xl"><div className="animate-pulse space-y-4"><div className="h-36 rounded-xl bg-muted" /><div className="h-64 rounded-xl bg-muted" /></div></PageContainer>;
   }
 
   if (isError || !user) {
-    return null
+    return (
+      <PageContainer className="mx-auto max-w-5xl">
+        <div className="rounded-xl border bg-card px-6 py-12 text-center">
+          <h1 className="text-lg font-semibold">Unable to load profile</h1>
+          <p className="mt-2 text-sm text-muted-foreground">Please try again in a moment.</p>
+          <Button className="mt-4" variant="outline" onClick={() => refetch()}>Retry</Button>
+        </div>
+      </PageContainer>
+    );
   }
 
-  const employeeDetail = user?.employeeDetail
-  const salesSummary = user?.salesSummary
+  const detail = user.employeeDetail;
+  const records = [...(user.salaryRecords ?? user.salary ?? [])].sort(
+    (a, b) => b.year - a.year || b.month - a.month,
+  );
 
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-5 px-4 py-6 sm:px-6 sm:py-8">
-      <motion.section
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.3 }}
-        className="overflow-hidden rounded-3xl border bg-card shadow-sm"
-      >
-        <div className="h-28 bg-gradient-to-br from-primary/20 via-primary/5 to-transparent" />
-
-        <div className="flex flex-col gap-5 px-5 pb-6 sm:px-6 md:flex-row md:items-end md:justify-between">
-          <div className="-mt-14 flex flex-col gap-4 sm:flex-row sm:items-end">
-            <div className="relative">
-              <Avatar className="size-28 rounded-2xl border-4 border-card shadow-lg">
-                <AvatarImage
-                  src={user?.image ?? userImage}
-                  alt={user?.name ?? "User"}
-                />
-
-                <AvatarFallback className="rounded-2xl bg-primary/10 text-2xl font-bold text-primary">
-                  {getInitials(user?.name)}
-                </AvatarFallback>
-              </Avatar>
-
-              <button
-                type="button"
-                onClick={() => setImageOpen(true)}
-                aria-label="Change profile image"
-                className="absolute -right-1 -bottom-1 flex size-9 items-center justify-center rounded-xl border bg-background shadow-sm transition-all hover:bg-accent active:scale-95"
-              >
-                <Camera className="size-4" />
-              </button>
-
-              {user?.isOnline && (
-                <span className="absolute top-1 right-1 size-3.5 rounded-full border-2 border-card bg-emerald-500" />
-              )}
-            </div>
-
-            <div className="pb-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-2xl font-bold tracking-tight">
-                  {user?.name ?? "User"}
-                </h1>
-
-                <StatusBadge status={user?.status} />
-              </div>
-
-              <p className="mt-1 text-sm text-muted-foreground">
-                {employeeDetail?.designation ?? "â€”"}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 text-xs text-muted-foreground">
-            <span
-              className={cn(
-                "size-2 rounded-full",
-                user?.isOnline ? "bg-emerald-500" : "bg-muted-foreground/40"
-              )}
-            />
-
-            {user?.isOnline
-              ? "Online"
-              : `Last seen ${formatDate(user?.lastSeenAt)}`}
-          </div>
+    <PageContainer className="mx-auto max-w-5xl space-y-6">
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">My Profile</h1>
+          <p className="mt-1 text-sm text-muted-foreground">Your personal and employment information.</p>
         </div>
-      </motion.section>
+        <PasswordDialog />
+      </header>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard
-          icon={ShoppingBag}
-          label="Total sales"
-          value={formatMoney(salesSummary?.totalSales)}
-          description={`${salesSummary?.totalSalesCount ?? 0} sales`}
-        />
+      <Card>
+        <CardContent className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:p-6">
+          <UserAvatar name={user.name} image={user.image ?? defaultUserImage} isOnline={user.isOnline} className="size-20 rounded-2xl" />
+          <div className="min-w-0 flex-1">
+            <h2 className="text-xl font-semibold">{user.name}</h2>
+            <p className="mt-1 text-sm text-muted-foreground">{detail?.designation || user.role.replace(/_/g, " ")}</p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <StatusBadge value={user.status} />
+              <span className="rounded-full bg-muted px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{user.role.replace(/_/g, " ")}</span>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
 
-        <StatCard
-          icon={CreditCard}
-          label="Total paid"
-          value={formatMoney(salesSummary?.totalPaid)}
-          description="Collected from sales"
-        />
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Card>
+          <CardHeader><CardTitle className="flex items-center gap-2"><UserRound className="size-4 text-primary" /> Personal information</CardTitle></CardHeader>
+          <CardContent className="divide-y">
+            <Detail icon={Mail} label="Email" value={user.email} />
+            <Detail icon={Phone} label="Phone" value={user.phone} />
+            <Detail icon={MapPin} label="Address" value={detail?.address} />
+          </CardContent>
+        </Card>
 
-        <StatCard
-          icon={Wallet}
-          label="Total due"
-          value={formatMoney(salesSummary?.totalDue)}
-          description="Outstanding amount"
-        />
-
-        <StatCard
-          icon={RotateCcw}
-          label="Refunds"
-          value={formatMoney(salesSummary?.totalRefundAmount)}
-          description={`${salesSummary?.totalRefundItems ?? 0} items refunded`}
-        />
+        <Card>
+          <CardHeader><CardTitle className="flex items-center gap-2"><BriefcaseBusiness className="size-4 text-primary" /> Employment</CardTitle></CardHeader>
+          <CardContent className="divide-y">
+            <Detail icon={BriefcaseBusiness} label="Designation" value={detail?.designation} />
+            <Detail icon={CalendarDays} label="Join date" value={detail?.joinDate ? formatDate(detail.joinDate) : null} />
+            <Detail icon={Wallet} label="Base salary" value={detail?.baseSalary != null ? formatCurrency(Number(detail.baseSalary)) : null} />
+          </CardContent>
+        </Card>
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-[340px_minmax(0,1fr)]">
-        <div className="space-y-5">
-          <Section title="Personal information">
-            <div className="divide-y px-5">
-              <InfoItem icon={Mail} label="Email" value={user?.email} />
-
-              <InfoItem icon={Phone} label="Phone" value={user?.phone} />
-
-              <InfoItem
-                icon={ShieldCheck}
-                label="Role"
-                value={user?.role?.replace(/_/g, " ")}
-              />
-
-              <InfoItem
-                icon={CalendarDays}
-                label="Join date"
-                value={formatDate(user?.createdAt)}
-              />
-            </div>
-          </Section>
-
-          <Section title="Employee information">
-            <div className="divide-y px-5">
-              <InfoItem
-                icon={BadgeCheck}
-                label="Designation"
-                value={employeeDetail?.designation}
-              />
-
-              <InfoItem
-                icon={Banknote}
-                label="Base salary"
-                value={formatMoney(employeeDetail?.baseSalary)}
-              />
-            </div>
-          </Section>
-        </div>
-
-        <div className="space-y-5">
-          <Section title="Sales overview">
-            <div className="grid gap-3 p-5 sm:grid-cols-2">
-              <div className="rounded-xl border bg-muted/20 p-4">
-                <div className="flex items-center justify-between">
-                  <p className="text-xs text-muted-foreground">Sales count</p>
-                  <ReceiptText className="size-4 text-muted-foreground" />
-                </div>
-
-                <p className="mt-3 text-2xl font-bold tabular-nums">
-                  {salesSummary?.totalSalesCount ?? 0}
-                </p>
-              </div>
-
-              <div className="rounded-xl border bg-muted/20 p-4">
-                <div className="flex items-center justify-between">
-                  <p className="text-xs text-muted-foreground">Items sold</p>
-                  <ShoppingBag className="size-4 text-muted-foreground" />
-                </div>
-
-                <p className="mt-3 text-2xl font-bold tabular-nums">
-                  {salesSummary?.totalItemsSold ?? 0}
-                </p>
-              </div>
-
-              <div className="rounded-xl border bg-muted/20 p-4">
-                <div className="flex items-center justify-between">
-                  <p className="text-xs text-muted-foreground">Total paid</p>
-                  <CreditCard className="size-4 text-muted-foreground" />
-                </div>
-
-                <p className="mt-3 text-xl font-bold tabular-nums">
-                  {formatMoney(salesSummary?.totalPaid)}
-                </p>
-              </div>
-
-              <div className="rounded-xl border bg-muted/20 p-4">
-                <div className="flex items-center justify-between">
-                  <p className="text-xs text-muted-foreground">Total due</p>
-                  <Wallet className="size-4 text-muted-foreground" />
-                </div>
-
-                <p className="mt-3 text-xl font-bold tabular-nums">
-                  {formatMoney(salesSummary?.totalDue)}
-                </p>
-              </div>
-            </div>
-          </Section>
-
-          <Section title="Salary history">
-            {salaryRecords.length === 0 ? (
-              <div className="flex min-h-32 items-center justify-center text-sm text-muted-foreground">
-                No salary records
-              </div>
-            ) : (
-              <div className="divide-y">
-                {salaryRecords.map((salary) => (
-                  <div
-                    key={salary?.id}
-                    className="flex flex-col gap-4 px-5 py-4 sm:flex-row sm:items-center sm:justify-between"
-                  >
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <p className="font-semibold">
-                          {MONTHS[(salary?.month ?? 0) - 1] ?? "Unknown"}{" "}
-                          {salary?.year ?? ""}
-                        </p>
-
-                        <StatusBadge status={salary?.status} />
-                      </div>
-
-                      <p className="mt-1 text-xs text-muted-foreground">
-                        Paid {formatDateTime(salary?.paidAt)}
-                      </p>
-                    </div>
-
-                    <div className="grid grid-cols-3 gap-5 text-right">
-                      <div>
-                        <p className="text-[10px] tracking-wider text-muted-foreground uppercase">
-                          Base
-                        </p>
-                        <p className="mt-1 text-sm font-medium tabular-nums">
-                          {formatMoney(salary?.baseSalary)}
-                        </p>
-                      </div>
-
-                      <div>
-                        <p className="text-[10px] tracking-wider text-muted-foreground uppercase">
-                          Bonus
-                        </p>
-                        <p className="mt-1 text-sm font-medium text-emerald-600 tabular-nums dark:text-emerald-400">
-                          +{formatMoney(salary?.bonus)}
-                        </p>
-                      </div>
-
-                      <div>
-                        <p className="text-[10px] tracking-wider text-muted-foreground uppercase">
-                          Net pay
-                        </p>
-                        <p className="mt-1 text-sm font-bold tabular-nums">
-                          {formatMoney(salary?.netPay)}
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </Section>
-        </div>
-      </div>
-
-      <Dialog open={imageOpen} onOpenChange={setImageOpen}>
-        <DialogContent className="w-[calc(100vw-2rem)] rounded-3xl sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Update profile image</DialogTitle>
-            <DialogDescription>
-              Select a new image for your profile.
-            </DialogDescription>
-          </DialogHeader>
-
-          <Separator />
-
-          <div className="flex justify-center py-4">
-            <Avatar className="size-32 rounded-3xl">
-              <AvatarImage
-                src={user?.image ?? undefined}
-                alt={user?.name ?? "User"}
-              />
-              <AvatarFallback className="rounded-3xl bg-primary/10 text-2xl font-bold text-primary">
-                {getInitials(user?.name)}
-              </AvatarFallback>
-            </Avatar>
-          </div>
-
-          <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() => setImageOpen(false)}
-              className="rounded-xl"
-            >
-              Cancel
-            </Button>
-
-            <Button onClick={() => setImageOpen(false)} className="rounded-xl">
-              Save image
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </div>
-  )
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2"><Wallet className="size-4 text-primary" /> Salary history</CardTitle>
+          <p className="text-sm text-muted-foreground">Monthly salary payments and their current status.</p>
+        </CardHeader>
+        <CardContent><SalaryHistory records={records} /></CardContent>
+      </Card>
+    </PageContainer>
+  );
 }
-
-export default ProfilePage

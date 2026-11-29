@@ -10,7 +10,7 @@ export interface CreateUserPayload {
   phone?: string;
   status?: EmployeeStatus;
   image?: string | File;
-  employeeDetail: CreateEmployeeDetailPayload;
+  employeeDetail?: CreateEmployeeDetailPayload;
 }
 
 export interface CreateEmployeeDetailPayload {
@@ -23,13 +23,25 @@ export interface CreateEmployeeDetailPayload {
   emergencyContact?: string;
 }
 
+export interface UpdateEmployeeDetailPayload {
+  designation?: string;
+  joinDate?: string;
+  baseSalary?: number;
+  nidNumber?: string;
+  birthCertificateNumber?: string;
+  address?: string;
+  emergencyContact?: string;
+}
+
 export interface UpdateUserPayload {
   name?: string;
   email?: string;
+  password?: string;
   role?: Role;
   status?: EmployeeStatus;
   phone?: string;
-  image?: string;
+  image?: string | File;
+  employeeDetail?: UpdateEmployeeDetailPayload;
 }
 
 export interface UserQueryParams {
@@ -38,6 +50,9 @@ export interface UserQueryParams {
   search?: string;
   role?: Role;
   status?: EmployeeStatus;
+  isOnline?: boolean;
+  sortBy?: string;
+  sortOrder?: "asc" | "desc";
 }
 
 export interface CreateSalaryRecordPayload {
@@ -98,7 +113,7 @@ export interface UserSalaryHistory {
   salaryRecords: SalaryRecord[];
 }
 
-export interface IncreasedSalaryResponse extends EmployeeDetail {
+export interface IncreasedSalaryResponse extends Omit<EmployeeDetail, "user"> {
   baseSalary: number;
   user: {
     id: string;

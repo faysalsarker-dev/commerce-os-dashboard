@@ -1,7 +1,9 @@
+import type { Role } from "../enums";
+
 export interface LoginPayload {
   email: string;
   password: string;
-  remember: boolean;
+  remember?: boolean;
 }
 
 export interface RegisterPayload {
@@ -9,6 +11,7 @@ export interface RegisterPayload {
   email: string;
   phone?: string;
   password: string;
+  role?: Role;
 }
 
 export interface ForgotPasswordPayload {
@@ -17,7 +20,8 @@ export interface ForgotPasswordPayload {
 
 export interface ResetPasswordPayload {
   token: string;
-  password: string;
+  newPassword?: string;
+  password?: string;
 }
 
 export interface UpdateProfilePayload {

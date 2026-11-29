@@ -17,7 +17,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 
 import { toast } from "sonner";
 import { motion } from "framer-motion";
-import { useNavigate } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { loginSchema, type LoginSchema } from "@/types/validations/auth/auth";
 import { useLoginMutation } from "@/redux/features/auth/auth.api";
 import type { ApiError } from "@/types/shared";
@@ -58,7 +58,7 @@ export function LoginCard() {
       transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
       className="w-full max-w-100 sm:min-w-100 md:min-w-112.5"
     >
-      <Card className="rounded-2xl border-border/60 bg-card shadow-sm">
+      <Card className="rounded-2xl border-0 bg-card ">
         <CardContent className="p-7 sm:p-8">
           <div className="mb-7 flex flex-col items-center text-center">
             <div className="mb-4 grid size-18 shrink-0 place-items-center rounded-xl border border-border/60 bg-background">
@@ -146,13 +146,12 @@ export function LoginCard() {
                     )}
                   />
                 </div>
-                <a
-                  href="#"
-                  onClick={(event) => event.preventDefault()}
+                <Link
+                  to="/auth/forgot-password"
                   className="text-sm font-medium text-primary transition-colors hover:text-primary/80"
                 >
                   Forgot password?
-                </a>
+                </Link>
               </div>
 
               <Button

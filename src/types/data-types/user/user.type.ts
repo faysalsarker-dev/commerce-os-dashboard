@@ -29,6 +29,7 @@ export interface User {
 
   employeeDetail?: EmployeeDetail | null
   salaryRecords?: SalaryRecord[]
+  salary?: SalaryRecord[]
   salesSummary?: UserSalesSummary | null
 
   createdAt: string

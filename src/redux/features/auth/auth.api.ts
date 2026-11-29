@@ -110,7 +110,10 @@ export const authApi = baseApi.injectEndpoints({
         method: "PATCH",
         data,
       }),
-      invalidatesTags: [{ type: "USER", id: "CURRENT" }],
+      invalidatesTags: [
+        { type: "USER", id: "CURRENT" },
+        { type: "USER", id: "PROFILE" },
+      ],
     }),
 
     /**
@@ -125,7 +128,10 @@ export const authApi = baseApi.injectEndpoints({
         method: "PATCH",
         data,
       }),
-      invalidatesTags: [{ type: "USER", id: "CURRENT" }],
+      invalidatesTags: [
+        { type: "USER", id: "CURRENT" },
+        { type: "USER", id: "PROFILE" },
+      ],
     }),
   }),
 });
