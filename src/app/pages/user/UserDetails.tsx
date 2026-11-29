@@ -1,12 +1,13 @@
 import { useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
-  Wallet,
   BadgeDollarSign,
   TrendingUp,
   ReceiptText,
   Target,
   Trophy,
+  ArrowUpDown,
+  Plus,
 } from "lucide-react";
 import { useParams } from "react-router";
 import { toast } from "sonner";
@@ -28,8 +29,17 @@ import {
 
 import { formatCurrency } from "@/lib/format";
 import { useGetUserQuery, useUpdateUserMutation } from "@/redux/hooks";
+import { handleAsyncMutation } from "@/utils/asyncHandler";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
 import { Role, EmployeeStatus } from "@/types/data-types/enums";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Button } from "@/components/ui/button";
+import { SalaryRecordDialog } from "@/components/modules/salary/SalaryRecordDialog";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { useUpdateSalaryRecordMutation } from "@/redux/hooks";
+import type { SalaryRecord } from "@/types/data-types/user/salary-record.type";
+import { formatMonthYear } from "@/lib/format";
 
 /* ─── Animation Variants ─── */
 const container = {
@@ -56,6 +66,7 @@ export function UserDetailsPage() {
     refetch,
   } = useGetUserQuery(id as string, { skip: !id });
   const [updateUser, { isLoading: isUpdating }] = useUpdateUserMutation();
+  const [updateSalary, { isLoading: isPaying }] = useUpdateSalaryRecordMutation();
 
   const user = response?.data;
 
@@ -63,13 +74,14 @@ export function UserDetailsPage() {
   const [tab, setTab] = useState("overview");
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
+  const [salaryOpen, setSalaryOpen] = useState(false);
+  const [salaryToPay, setSalaryToPay] = useState<SalaryRecord>();
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   // Edit form state
-  const [editName, setEditName] = useState("");
-  const [editEmail, setEditEmail] = useState("");
   const [editPhone, setEditPhone] = useState("");
-  const [editRole, setEditRole] = useState<Role>(Role.SALESMAN);
+  const [roleOpen, setRoleOpen] = useState(false);
+  const [selectedRole, setSelectedRole] = useState<Role>(Role.SALESMAN);
   const [editStatus, setEditStatus] = useState<EmployeeStatus>(
     EmployeeStatus.ACTIVE
   );
@@ -84,10 +96,7 @@ export function UserDetailsPage() {
 
   const handleOpenEdit = () => {
     if (!user) return;
-    setEditName(user.name);
-    setEditEmail(user.email);
     setEditPhone(user.phone ?? "");
-    setEditRole(user.role as Role);
     setEditStatus(user.status as EmployeeStatus);
     setEditOpen(true);
   };
@@ -96,33 +105,39 @@ export function UserDetailsPage() {
     e.preventDefault();
     if (!user) return;
 
-    if (!editName.trim()) {
-      toast.error("Name cannot be empty");
-      return;
-    }
-    if (!editEmail.trim()) {
-      toast.error("Email cannot be empty");
-      return;
-    }
-
-    try {
-      await updateUser({
-        id: user.id,
-        data: {
-          name: editName.trim(),
-          email: editEmail.trim(),
-          phone: editPhone.trim() || undefined,
-          role: editRole,
-          status: editStatus,
+    await handleAsyncMutation(
+      () =>
+        updateUser({
+          id: user.id,
+          data: {
+            phone: editPhone.trim(),
+            status: editStatus,
+          },
+        }).unwrap(),
+      {
+        successMessage: "User updated successfully",
+        errorMessage: "Failed to update user profile",
+        onSuccess: () => {
+          setEditOpen(false);
+          refetch();
         },
-      }).unwrap();
+      }
+    );
+  };
 
-      toast.success("User updated successfully");
-      setEditOpen(false);
-      refetch();
-    } catch (err: any) {
-      toast.error(err?.data?.message || "Failed to update user profile");
-    }
+  const handleChangeRole = async () => {
+    if (!user || selectedRole === user.role) return;
+    await handleAsyncMutation(
+      () => updateUser({ id: user.id, data: { role: selectedRole } }).unwrap(),
+      {
+        successMessage: `${user.name}'s role changed to ${selectedRole.replace(/_/g, " ")}`,
+        errorMessage: "Failed to change user role",
+        onSuccess: () => {
+          setRoleOpen(false);
+          refetch();
+        },
+      }
+    );
   };
 
   const handleToggleStatus = async () => {
@@ -132,22 +147,35 @@ export function UserDetailsPage() {
         ? EmployeeStatus.INACTIVE
         : EmployeeStatus.ACTIVE;
 
-    try {
-      await updateUser({
+    await handleAsyncMutation(
+      () => updateUser({
         id: user.id,
         data: { status: nextStatus },
-      }).unwrap();
+      }).unwrap(),
+      {
+        successMessage:
+          nextStatus === EmployeeStatus.ACTIVE
+            ? `${user.name} has been activated`
+            : `${user.name} has been deactivated`,
+        errorMessage: "Failed to update user status",
+        onSuccess: () => {
+          setConfirmOpen(false);
+          refetch();
+        },
+      }
+    );
+  };
 
-      toast.success(
-        nextStatus === EmployeeStatus.ACTIVE
-          ? `${user.name} has been activated`
-          : `${user.name} has been deactivated`
-      );
-      setConfirmOpen(false);
-      refetch();
-    } catch (err: any) {
-      toast.error(err?.data?.message || "Failed to update user status");
-    }
+  const handleMarkSalaryPaid = async () => {
+    if (!salaryToPay) return;
+    await handleAsyncMutation(
+      () => updateSalary({ id: salaryToPay.id, data: { status: "PAID" } }).unwrap(),
+      {
+        successMessage: `${formatMonthYear(salaryToPay.month, salaryToPay.year)} salary marked as paid`,
+        errorMessage: "Unable to mark salary as paid",
+        onSuccess: () => setSalaryToPay(undefined),
+      }
+    );
   };
 
   /* ─── Loading ─── */
@@ -188,7 +216,6 @@ export function UserDetailsPage() {
   const pendingTotal = records
     .filter((r) => r.status === "PENDING")
     .reduce((sum, r) => sum + r.netPay, 0);
-  const totalBonus = records.reduce((sum, r) => sum + r.bonus, 0);
 
   const tabs: TabItem[] = [
     { value: "overview", label: "Overview" },
@@ -201,7 +228,7 @@ export function UserDetailsPage() {
 
   /* ─── Render ─── */
   return (
-    <PageContainer className="mx-auto max-w-6xl space-y-6">
+    <PageContainer className="space-y-6">
       <motion.div
         variants={container}
         initial="hidden"
@@ -214,42 +241,8 @@ export function UserDetailsPage() {
           copiedKey={copiedKey}
           onCopy={copyToClipboard}
           onEdit={handleOpenEdit}
+          onChangeRole={() => { setSelectedRole(user.role); setRoleOpen(true); }}
         />
-
-        {/* KPI Stats Grid */}
-        <motion.div
-          variants={item}
-          className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
-        >
-          <StatCard
-            icon={Wallet}
-            label="Base Salary"
-            value={user.employeeDetail?.baseSalary ?? 0}
-            format={formatCurrency}
-            hint="Monthly gross pay"
-          />
-          <StatCard
-            icon={BadgeDollarSign}
-            label={`Paid in ${currentYear}`}
-            value={paidYtd}
-            format={formatCurrency}
-            hint={`${records.filter((r) => r.status === "PAID" && r.year === currentYear).length} paid cycles this year`}
-          />
-          <StatCard
-            icon={ReceiptText}
-            label="Pending Payout"
-            value={pendingTotal}
-            format={formatCurrency}
-            hint={`${records.filter((r) => r.status === "PENDING").length} pending disbursement(s)`}
-          />
-          <StatCard
-            icon={TrendingUp}
-            label="Total Bonus"
-            value={totalBonus}
-            format={formatCurrency}
-            hint="Across all recorded periods"
-          />
-        </motion.div>
 
         {/* Tab Navigation */}
         <motion.div variants={item}>
@@ -278,18 +271,22 @@ export function UserDetailsPage() {
             )}
 
             {tab === "employment" && (
-              <EmploymentTab user={user} onEdit={handleOpenEdit} />
+              <EmploymentTab user={user} />
             )}
 
             {tab === "salary" && (
               <div className="space-y-4">
+                <div className="flex flex-col gap-3 rounded-2xl border border-border/60 bg-card p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+                  <div><h2 className="text-sm font-semibold">Salary payments</h2><p className="mt-1 text-xs text-muted-foreground">Create a monthly salary record for this employee.</p></div>
+                  <Button onClick={() => setSalaryOpen(true)}><Plus className="mr-2 size-4" />Create salary record</Button>
+                </div>
                 {records.length === 0 ? (
                   <EmptyState
                     icon={ReceiptText}
                     title="No salary records"
                     description="Salary records will appear here once monthly payroll is processed."
-                    actionLabel="Refresh data"
-                    onAction={() => refetch()}
+                    actionLabel="Create salary record"
+                    onAction={() => setSalaryOpen(true)}
                   />
                 ) : (
                   <>
@@ -312,7 +309,7 @@ export function UserDetailsPage() {
                         value={records.length}
                       />
                     </div>
-                    <SalaryTable records={records} />
+                    <SalaryTable records={records} onMarkPaid={setSalaryToPay} />
                   </>
                 )}
               </div>
@@ -356,24 +353,72 @@ export function UserDetailsPage() {
         </AnimatePresence>
       </motion.div>
 
-      {/* Edit Dialog */}
+      <SalaryRecordDialog
+        userId={user.id}
+        baseSalary={user.employeeDetail?.baseSalary}
+        open={salaryOpen}
+        onOpenChange={setSalaryOpen}
+        trigger={null}
+      />
+
+      <AlertDialog open={Boolean(salaryToPay)} onOpenChange={(open) => { if (!open && !isPaying) setSalaryToPay(undefined); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Confirm salary payment</AlertDialogTitle>
+            <AlertDialogDescription>
+              Mark the {salaryToPay && formatMonthYear(salaryToPay.month, salaryToPay.year)} salary of {salaryToPay && formatCurrency(salaryToPay.netPay)} as paid for {user.name}? This will update its payroll status.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isPaying}>Cancel</AlertDialogCancel>
+            <AlertDialogAction disabled={isPaying} onClick={(event) => { event.preventDefault(); void handleMarkSalaryPaid(); }}>
+              {isPaying ? "Updating…" : "Confirm paid"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Update phone and status */}
       <EditUserDialog
         open={editOpen}
         onOpenChange={setEditOpen}
         userName={user.name}
         isUpdating={isUpdating}
         onSubmit={handleSaveEdit}
-        editName={editName}
-        setEditName={setEditName}
-        editEmail={editEmail}
-        setEditEmail={setEditEmail}
         editPhone={editPhone}
         setEditPhone={setEditPhone}
-        editRole={editRole}
-        setEditRole={setEditRole}
         editStatus={editStatus}
         setEditStatus={setEditStatus}
       />
+
+      <Dialog open={roleOpen} onOpenChange={setRoleOpen}>
+        <DialogContent className="sm:max-w-md rounded-2xl">
+          <DialogHeader>
+            <DialogTitle>Promote or demote user</DialogTitle>
+            <DialogDescription>
+              Change {user.name}&apos;s role. This updates the permissions available to this account.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2 py-3">
+            <p className="text-sm font-medium">New role</p>
+            <Select value={selectedRole} onValueChange={(value) => value && setSelectedRole(value as Role)}>
+              <SelectTrigger><SelectValue placeholder="Select a role" /></SelectTrigger>
+              <SelectContent>
+                {Object.values(Role).filter((role) => role !== Role.SUPER_ADMIN).map((role) => (
+                  <SelectItem key={role} value={role}>{role.replace(/_/g, " ")}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-muted-foreground">Current role: {user.role.replace(/_/g, " ")}</p>
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setRoleOpen(false)} disabled={isUpdating}>Cancel</Button>
+            <Button type="button" onClick={handleChangeRole} disabled={isUpdating || selectedRole === user.role}>
+              <ArrowUpDown className="mr-2 size-4" />{isUpdating ? "Updating…" : "Confirm role change"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Confirm Status Toggle */}
       <ConfirmDialog

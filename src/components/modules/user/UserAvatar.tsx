@@ -12,7 +12,7 @@ interface UserAvatarProps {
 export function UserAvatar({ name, image, isOnline = false, className }: UserAvatarProps) {
   return (
     <div className={cn("relative shrink-0", className)}>
-      <div className="flex h-full w-full items-center justify-center overflow-hidden rounded-2xl border border-border/60 bg-primary/10 text-primary">
+      <div className="flex h-full w-full items-center justify-center overflow-hidden rounded-full border border-border/60 bg-primary/10 text-primary">
         {image ? (
           <img src={image} alt={`${name} profile photo`} className="h-full w-full object-cover" />
         ) : (

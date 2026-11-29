@@ -3,8 +3,8 @@ import type { SalaryRecord } from "@/types/data-types/user/salary-record.type";
 import type {
   CreateSalaryRecordPayload,
   CreateUserPayload,
-  IncreasedSalaryResponse,
-  IncreaseSalaryPayload,
+  SalaryAdjustmentPayload,
+  SalaryAdjustmentResponse,
   SalaryQueryParams,
   UpdateSalaryRecordPayload,
   UpdateUserPayload,
@@ -228,14 +228,14 @@ export const userApi = baseApi.injectEndpoints({
     }),
 
     /**
-     * Increase Employee Base Salary
+     * Adjust Employee Base Salary
      */
-    increaseEmployeeSalary: builder.mutation<
-      ApiResponse<IncreasedSalaryResponse>,
-      IncreaseSalaryPayload
+    adjustEmployeeSalary: builder.mutation<
+      ApiResponse<SalaryAdjustmentResponse>,
+      SalaryAdjustmentPayload
     >({
       query: (data) => ({
-        url: `${BASE_URL}/salary/increase`,
+        url: `${BASE_URL}/salary/adjust`,
         method: "POST",
         data,
       }),
@@ -270,5 +270,5 @@ export const {
   useLazyGetUserSalaryHistoryQuery,
   useUpdateSalaryRecordMutation,
   useDeleteSalaryRecordMutation,
-  useIncreaseEmployeeSalaryMutation,
+  useAdjustEmployeeSalaryMutation,
 } = userApi;

@@ -59,6 +59,8 @@ const YEARS = Array.from({ length: 5 }, (_, i) => currentYear - 2 + i);
 
 export interface SalaryRecordDialogProps {
   record?: SalaryRecord;
+  userId?: string;
+  baseSalary?: number;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   trigger?: React.ReactNode | null;
@@ -66,6 +68,8 @@ export interface SalaryRecordDialogProps {
 
 export function SalaryRecordDialog({
   record,
+  userId,
+  baseSalary,
   open,
   onOpenChange,
   trigger,
@@ -76,7 +80,7 @@ export function SalaryRecordDialog({
   const dialogOpen = isControlled ? open : internalOpen;
   const setDialogOpen = isControlled ? onOpenChange! : setInternalOpen;
 
-  const { data: usersResponse } = useGetUsersQuery({ limit: 100 });
+  const { data: usersResponse } = useGetUsersQuery({ limit: 100 }, { skip: Boolean(userId) });
   const users = usersResponse?.data ?? [];
 
   const [createRecord, { isLoading: isCreating }] =
@@ -104,9 +108,13 @@ export function SalaryRecordDialog({
         notes: record.notes ?? "",
       });
     } else {
-      form.reset(DEFAULT_SALARY_RECORD_VALUES);
+      form.reset({
+        ...DEFAULT_SALARY_RECORD_VALUES,
+        userId: userId ?? "",
+        baseSalary: baseSalary != null ? String(baseSalary) : "",
+      });
     }
-  }, [dialogOpen, record]);
+  }, [dialogOpen, record, userId, baseSalary]);
 
   const onSubmit = async (values: SalaryRecordFormValues) => {
     const payload = {
@@ -173,7 +181,7 @@ export function SalaryRecordDialog({
 
             <div className="px-6 py-5 space-y-4 max-h-[70vh] overflow-y-auto">
               {/* Employee */}
-              {!isEditMode && (
+              {!isEditMode && !userId && (
                 <FormField
                   control={form.control}
                   name="userId"

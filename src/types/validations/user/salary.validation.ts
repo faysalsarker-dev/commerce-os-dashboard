@@ -34,7 +34,7 @@ export const DEFAULT_SALARY_RECORD_VALUES: SalaryRecordFormValues = {
   notes: "",
 };
 
-export const increaseSalaryFormSchema = z.object({
+export const salaryAdjustmentFormSchema = z.object({
   userId: z.string().min(1, "Employee is required"),
   amount: z
     .string()
@@ -44,4 +44,4 @@ export const increaseSalaryFormSchema = z.object({
     }),
 });
 
-export type IncreaseSalaryFormValues = z.infer<typeof increaseSalaryFormSchema>;
+export type SalaryAdjustmentFormValues = z.infer<typeof salaryAdjustmentFormSchema>;

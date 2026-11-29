@@ -1,225 +1,134 @@
-import { motion } from "framer-motion";
-import {
-  Briefcase,
-  Wallet,
-  CalendarDays,
-  Clock,
-  ShieldCheck,
-} from "lucide-react";
-import { InfoRow, StatusBadge, EmptyState } from "@/components/modules/user";
-import { formatDate, formatTenure, formatCurrency } from "@/lib/format";
+import { useState } from "react";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useForm } from "react-hook-form";
+import { toast } from "sonner";
+import { ArrowDownRight, ArrowUpRight, BriefcaseBusiness, CalendarDays, Clock3, Pencil, ShieldCheck, Wallet } from "lucide-react";
+import { EmptyState, InfoRow, StatusBadge } from "@/components/modules/user";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { useAdjustEmployeeSalaryMutation } from "@/redux/hooks";
+import { formatCurrency, formatDate, formatTenure } from "@/lib/format";
 import type { User } from "@/types/data-types/user/user.type";
-import { cn } from "@/lib/utils";
+import { salaryAdjustmentFormSchema, type SalaryAdjustmentFormValues } from "@/types/validations/user/salary.validation";
+import type { ApiError } from "@/types/shared";
 
-const container = {
-  hidden: {},
-  show: { transition: { staggerChildren: 0.06 } },
-};
+function SalaryAdjustmentDialog({ user }: { user: User }) {
+  const [open, setOpen] = useState(false);
+  const [direction, setDirection] = useState<"increase" | "decrease">("increase");
+  const [adjustSalary, { isLoading: isAdjusting }] = useAdjustEmployeeSalaryMutation();
+  const form = useForm<SalaryAdjustmentFormValues>({
+    resolver: zodResolver(salaryAdjustmentFormSchema),
+    defaultValues: { userId: user.id, amount: "" },
+  });
+  const isSaving = isAdjusting;
+  const currentSalary = Number(user.employeeDetail?.baseSalary ?? 0);
 
-const item = {
-  hidden: { opacity: 0, y: 12 },
-  show: {
-    opacity: 1,
-    y: 0,
-    transition: { duration: 0.32, ease: [0.22, 1, 0.36, 1] as const },
-  },
-};
+  const submit = async (values: SalaryAdjustmentFormValues) => {
+    const amount = Number(values.amount);
+    if (direction === "decrease" && amount > currentSalary) {
+      form.setError("amount", { message: "Decrease cannot exceed the current base salary." });
+      return;
+    }
 
-function SectionCard({
-  title,
-  icon: Icon,
-  children,
-  className,
-}: {
+    try {
+      await adjustSalary({ userId: user.id, amount, method: direction }).unwrap();
+      toast.success(`Base salary ${direction === "increase" ? "increased" : "decreased"}`);
+      form.reset({ userId: user.id, amount: "" });
+      setOpen(false);
+    } catch (error) {
+      const apiError = error as ApiError;
+      toast.error(apiError?.data?.message || `Unable to ${direction} base salary`);
+    }
+  };
+
+  return (
+    <>
+      <Button variant="outline" size="sm" onClick={() => setOpen(true)}><Wallet className="mr-2 size-3.5" />Adjust salary</Button>
+      <Dialog open={open} onOpenChange={(next) => { setOpen(next); if (!next) form.reset({ userId: user.id, amount: "" }); }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader><DialogTitle>Adjust base salary</DialogTitle><DialogDescription>Change the monthly base salary for {user.name}.</DialogDescription></DialogHeader>
+          <div className="space-y-4 py-2">
+            <div className="rounded-xl border border-border/60 bg-muted/30 p-4"><p className="text-xs text-muted-foreground">Current base salary</p><p className="mt-1 text-xl font-semibold tabular-nums">{formatCurrency(currentSalary)}</p></div>
+            <div className="grid grid-cols-2 gap-2">
+              <Button type="button" variant={direction === "increase" ? "default" : "outline"} onClick={() => setDirection("increase")}><ArrowUpRight className="mr-2 size-4" />Increase</Button>
+              <Button type="button" variant={direction === "decrease" ? "default" : "outline"} onClick={() => setDirection("decrease")}><ArrowDownRight className="mr-2 size-4" />Decrease</Button>
+            </div>
+            <form id="salary-adjustment-form" onSubmit={form.handleSubmit(submit)} className="space-y-2">
+              <label htmlFor="salary-adjustment-amount" className="text-sm font-medium">Amount (৳)</label>
+              <Input id="salary-adjustment-amount" type="number" min="0.01" step="0.01" placeholder="Enter amount" {...form.register("amount")} />
+              {form.formState.errors.amount && <p className="text-xs text-destructive">{form.formState.errors.amount.message}</p>}
+              <p className="text-xs text-muted-foreground">New base salary: {formatCurrency(Math.max(0, currentSalary + (direction === "increase" ? 1 : -1) * (Number(form.watch("amount")) || 0)))}</p>
+            </form>
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={isSaving}>Cancel</Button>
+            <Button type="submit" form="salary-adjustment-form" disabled={isSaving}>{isSaving ? "Saving…" : `Confirm ${direction}`}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
+function EmploymentCard({ title, description, icon: Icon, children, className = "" }: {
   title: string;
-  icon?: React.ComponentType<{ className?: string }>;
+  description: string;
+  icon: typeof BriefcaseBusiness;
   children: React.ReactNode;
   className?: string;
 }) {
   return (
-    <motion.section
-      variants={item}
-      className={cn(
-        "rounded-2xl border border-border/40 bg-card p-5 shadow-sm transition-colors hover:border-border/60",
-        className
-      )}
-    >
-      <div className="mb-4 flex items-center gap-2">
-        {Icon && (
-          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10 text-primary">
-            <Icon className="h-3.5 w-3.5" />
-          </span>
-        )}
-        <h2 className="text-sm font-semibold tracking-tight text-foreground">
-          {title}
-        </h2>
-      </div>
-      <div className="space-y-1">{children}</div>
-    </motion.section>
+    <section className={`overflow-hidden rounded-2xl border border-border/60 bg-card shadow-sm ${className}`}>
+      <header className="flex items-center gap-3 border-b border-border/50 px-5 py-4">
+        <span className="flex size-9 items-center justify-center rounded-xl bg-primary/10 text-primary"><Icon className="size-4" /></span>
+        <div><h2 className="text-sm font-semibold">{title}</h2><p className="mt-1 text-xs text-muted-foreground">{description}</p></div>
+      </header>
+      <div className="p-3">{children}</div>
+    </section>
   );
 }
 
-const ROLE_DESCRIPTIONS: Record<string, string> = {
-  SUPER_ADMIN: "Full unrestricted platform administrator access",
-  ADMIN: "Store and inventory management, user & order oversight",
-  MANAGER: "Operational manager with sales, product, and counter control",
-  MARKETER: "Marketing campaigns, discounts, promotions and growth analytics",
-  SALESMAN: "Counter checkout, sales records, billing, and customer orders",
-};
-
-interface EmploymentTabProps {
-  user: User;
-  onEdit: () => void;
-}
-
-export function EmploymentTab({ user, onEdit }: EmploymentTabProps) {
+export function EmploymentTab({ user }: { user: User }) {
   const detail = user.employeeDetail;
 
   if (!detail) {
-    return (
-      <div className="lg:col-span-2">
-        <EmptyState
-          icon={Briefcase}
-          title="No employee details on file"
-          description="This user has no employment record yet."
-          actionLabel="Edit details"
-          onAction={onEdit}
-        />
-      </div>
-    );
+    return <EmptyState icon={BriefcaseBusiness} title="No employment record" description="Employment details have not been added for this user yet." />;
   }
 
-  const timelineSteps = [
-    {
-      label: "Joined the organization",
-      date: detail.joinDate,
-      desc: `Assigned as ${detail.designation ?? "team member"}`,
-      active: true,
-    },
-    {
-      label: "Employee record verified",
-      date: detail.createdAt,
-      desc: "HR and identification records documented",
-      active: true,
-    },
-    {
-      label: "Details last synced",
-      date: detail.updatedAt,
-      desc: "Profile or employment terms updated",
-      active: true,
-    },
-    {
-      label: `Current status: ${user.status.replace(/_/g, " ")}`,
-      date: user.updatedAt,
-      desc: `Operating as active member under ${user.role.replace(/_/g, " ")}`,
-      active: user.status === "ACTIVE",
-    },
-  ];
-
   return (
-    <motion.div
-      variants={container}
-      initial="hidden"
-      animate="show"
-      className="grid gap-4 lg:grid-cols-2"
-    >
-      {/* Employment Details */}
-      <SectionCard title="Employment Details" icon={Briefcase}>
-        <InfoRow
-          icon={Briefcase}
-          label="Designation"
-          value={detail.designation ?? "—"}
-        />
-        <InfoRow
-          icon={Wallet}
-          label="Base Salary"
-          value={
-            <span className="font-semibold text-foreground">
-              {formatCurrency(detail.baseSalary)}
-            </span>
-          }
-        />
-        <InfoRow
-          icon={CalendarDays}
-          label="Official Join Date"
-          value={formatDate(detail.joinDate)}
-        />
-        <InfoRow
-          icon={Clock}
-          label="Tenure at Company"
-          value={
-            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-primary/8 text-primary text-xs font-semibold">
-              {formatTenure(detail.joinDate)}
-            </span>
-          }
-        />
-      </SectionCard>
-
-      {/* Role & Access */}
-      <SectionCard title="Role & System Access" icon={ShieldCheck}>
-        <div className="rounded-xl border border-primary/15 bg-gradient-to-br from-primary/5 to-transparent p-4">
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary shadow-sm">
-              <ShieldCheck className="h-5 w-5" />
-            </span>
-            <div>
-              <h3 className="font-semibold text-foreground text-sm">
-                {user.role.replace(/_/g, " ")}
-              </h3>
-              <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">
-                {ROLE_DESCRIPTIONS[user.role] ?? "Standard platform permissions."}
-              </p>
-            </div>
+    <div className="grid gap-5 xl:grid-cols-[1.15fr_0.85fr]">
+      <div className="space-y-5">
+        <section className="relative overflow-hidden rounded-2xl border border-primary/20 bg-linear-to-br from-primary/10 via-card to-card p-5 shadow-sm sm:p-6">
+          <div className="absolute -right-8 -top-10 size-40 rounded-full bg-primary/5 blur-2xl" />
+          <div className="relative flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+            <div><p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Current monthly base salary</p><p className="mt-3 text-3xl font-semibold tracking-tight tabular-nums sm:text-4xl">{formatCurrency(Number(detail.baseSalary) || 0)}</p><p className="mt-2 text-sm text-muted-foreground">{detail.designation || "Employee"}</p></div>
+            <div className="flex flex-wrap items-center gap-2"><SalaryAdjustmentDialog user={user} /><span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><Wallet className="size-5" /></span></div>
           </div>
-        </div>
+        </section>
 
-        <div className="mt-4 space-y-0 divide-y divide-border/40">
-          <div className="flex items-center justify-between py-2.5 text-xs">
-            <span className="text-muted-foreground">Account Status</span>
-            <StatusBadge value={user.status} />
-          </div>
-          <div className="flex items-center justify-between py-2.5 text-xs">
-            <span className="text-muted-foreground">User Role</span>
-            <span className="font-semibold">{user.role.replace(/_/g, " ")}</span>
-          </div>
-          <div className="flex items-center justify-between py-2.5 text-xs">
-            <span className="text-muted-foreground">Profile Created</span>
-            <span className="font-medium">{formatDate(user.createdAt)}</span>
-          </div>
-        </div>
-      </SectionCard>
+        <EmploymentCard title="Employment details" description="Position and tenure information" icon={BriefcaseBusiness}>
+          <InfoRow icon={BriefcaseBusiness} label="Designation" value={detail.designation || "Not specified"} />
+          <InfoRow icon={CalendarDays} label="Join date" value={formatDate(detail.joinDate)} />
+          <InfoRow icon={Clock3} label="Length of service" value={formatTenure(detail.joinDate)} />
+        </EmploymentCard>
+      </div>
 
-      {/* Timeline */}
-      <SectionCard title="Status Timeline" icon={Clock} className="lg:col-span-2">
-        <ol className="relative space-y-6 pl-6 pt-2">
-          {/* Vertical Line */}
-          <div className="absolute left-[11px] top-4 bottom-4 w-px bg-gradient-to-b from-primary/60 via-border to-border/30" />
+      <div className="space-y-5">
+        <EmploymentCard title="Access and status" description="Current account permissions" icon={ShieldCheck}>
+          <div className="space-y-3 p-2">
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-border/60 p-4"><div><p className="text-xs text-muted-foreground">Role</p><p className="mt-1 font-semibold">{user.role.replace(/_/g, " ")}</p></div><StatusBadge value={user.role} /></div>
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-border/60 p-4"><div><p className="text-xs text-muted-foreground">Employment status</p><p className="mt-1 font-semibold">{user.status.replace(/_/g, " ")}</p></div><StatusBadge value={user.status} /></div>
+          </div>
+        </EmploymentCard>
 
-          {timelineSteps.map((step, idx) => (
-            <li key={idx} className="relative pl-4">
-              {/* Dot */}
-              <span
-                className={cn(
-                  "absolute -left-[13px] top-1 h-3 w-3 rounded-full ring-4 ring-card",
-                  step.active
-                    ? "bg-primary shadow-[0_0_8px_rgba(var(--primary-rgb,99,102,241),0.3)]"
-                    : "bg-muted-foreground/40"
-                )}
-              />
-              <p className="text-sm font-semibold text-foreground">
-                {step.label}
-              </p>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                {formatDate(step.date)}
-              </p>
-              <p className="mt-1 text-xs text-muted-foreground/70">
-                {step.desc}
-              </p>
-            </li>
-          ))}
-        </ol>
-      </SectionCard>
-    </motion.div>
+        <EmploymentCard title="Record activity" description="Employee and user record timestamps" icon={Clock3}>
+          <InfoRow icon={CalendarDays} label="Employee record created" value={formatDate(detail.createdAt)} />
+          <InfoRow icon={Pencil} label="Employee record updated" value={formatDate(detail.updatedAt)} />
+          <InfoRow icon={CalendarDays} label="User account updated" value={formatDate(user.updatedAt)} />
+        </EmploymentCard>
+      </div>
+    </div>
   );
 }
 

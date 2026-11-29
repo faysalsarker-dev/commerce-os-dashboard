@@ -76,9 +76,10 @@ export interface UpdateSalaryRecordPayload {
   notes?: string | null;
 }
 
-export interface IncreaseSalaryPayload {
+export interface SalaryAdjustmentPayload {
   userId: string;
   amount: number;
+  method: "increase" | "decrease";
 }
 
 export interface SalaryQueryParams {
@@ -113,7 +114,7 @@ export interface UserSalaryHistory {
   salaryRecords: SalaryRecord[];
 }
 
-export interface IncreasedSalaryResponse extends Omit<EmployeeDetail, "user"> {
+export interface SalaryAdjustmentResponse extends Omit<EmployeeDetail, "user"> {
   baseSalary: number;
   user: {
     id: string;

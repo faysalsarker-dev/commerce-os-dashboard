@@ -8,6 +8,7 @@ import {
   Check,
   Pencil,
   IdCard,
+  ArrowUpDown,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { UserAvatar, StatusBadge } from "@/components/modules/user";
@@ -21,6 +22,7 @@ interface ProfileHeroProps {
   copiedKey: string | null;
   onCopy: (text: string, label: string) => void;
   onEdit: () => void;
+  onChangeRole: () => void;
 }
 
 const item = {
@@ -32,7 +34,7 @@ const item = {
   },
 };
 
-export function ProfileHero({ user, copiedKey, onCopy, onEdit }: ProfileHeroProps) {
+export function ProfileHero({ user, copiedKey, onCopy, onEdit, onChangeRole }: ProfileHeroProps) {
   const detail = user.employeeDetail;
   const navigate = useNavigate();
 
@@ -42,9 +44,9 @@ export function ProfileHero({ user, copiedKey, onCopy, onEdit }: ProfileHeroProp
       className="relative overflow-hidden rounded-3xl border border-border/40 bg-card shadow-sm"
     >
       {/* Gradient Backdrop */}
-      <div className="relative h-32 sm:h-36 bg-gradient-to-br from-primary/15 via-primary/8 to-accent/10 dark:from-primary/20 dark:via-background dark:to-accent/8">
+      <div className="relative h-32 sm:h-36  bg-background/50  ">
         {/* Mesh Texture Overlay */}
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_20%,_rgba(var(--primary-rgb,99,102,241),0.12)_0%,_transparent_50%),radial-gradient(circle_at_80%_80%,_rgba(var(--primary-rgb,99,102,241),0.06)_0%,_transparent_40%)]" />
+        <div className="absolute inset-0 " />
         <div className="absolute inset-0 backdrop-blur-[1px]" />
 
         {/* Online Status Pill */}
@@ -74,12 +76,12 @@ export function ProfileHero({ user, copiedKey, onCopy, onEdit }: ProfileHeroProp
               name={user.name}
               image={user.image}
               isOnline={user.isOnline}
-              className="h-24 w-24 rounded-2xl ring-4 ring-card shadow-lg sm:h-28 sm:w-28"
+              className="h-24 w-24 rounded-full ring-4 ring-card shadow-lg sm:h-28 sm:w-28"
             />
 
-            <div className="min-w-0 space-y-1.5 pb-1">
+            <div className="min-w-0 space-y-1.5 pb-1 z-20">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+                <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl ">
                   {user.name}
                 </h1>
                 <StatusBadge value={user.role} />
@@ -98,7 +100,7 @@ export function ProfileHero({ user, copiedKey, onCopy, onEdit }: ProfileHeroProp
           </div>
 
           {/* Actions */}
-          <div className="flex flex-wrap items-center gap-2 sm:self-end">
+          <div className="flex flex-wrap items-center gap-2 sm:self-end z-30">
             <Button
               variant="outline"
               size="sm"
@@ -106,7 +108,15 @@ export function ProfileHero({ user, copiedKey, onCopy, onEdit }: ProfileHeroProp
               onClick={onEdit}
             >
               <Pencil className="h-3.5 w-3.5" />
-              Edit Profile
+              Contact & Status
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              className="rounded-xl text-xs gap-1.5 cursor-pointer"
+              onClick={onChangeRole}
+            >
+              <ArrowUpDown className="h-3.5 w-3.5" /> Promote / Demote
             </Button>
             <Button
               variant="outline"
@@ -117,12 +127,7 @@ export function ProfileHero({ user, copiedKey, onCopy, onEdit }: ProfileHeroProp
               <IdCard className="h-3.5 w-3.5" />
               ID Card
             </Button>
-            <a
-              href={`mailto:${user.email}`}
-              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl bg-primary px-3 text-xs font-medium text-primary-foreground shadow-sm transition-colors hover:bg-primary/90"
-            >
-              <Mail className="h-3.5 w-3.5" /> Send Email
-            </a>
+          
           </div>
         </div>
 
@@ -134,7 +139,7 @@ export function ProfileHero({ user, copiedKey, onCopy, onEdit }: ProfileHeroProp
             className="group inline-flex items-center gap-1.5 rounded-xl border border-border/50 bg-muted/30 px-3 py-1.5 text-muted-foreground transition-all hover:bg-muted/60 hover:text-foreground hover:border-border/80 cursor-pointer"
           >
             <Mail className="h-3.5 w-3.5 text-primary" />
-            <span className="truncate max-w-[180px]">{user.email}</span>
+            <span className="truncate max-w-45">{user.email}</span>
             {copiedKey === "Email" ? (
               <Check className="ml-1 h-3 w-3 text-emerald-500" />
             ) : (
@@ -159,7 +164,7 @@ export function ProfileHero({ user, copiedKey, onCopy, onEdit }: ProfileHeroProp
           {detail?.address && (
             <span className="inline-flex items-center gap-1.5 rounded-xl border border-border/50 bg-muted/30 px-3 py-1.5 text-muted-foreground">
               <MapPin className="h-3.5 w-3.5 text-amber-500" />
-              <span className="max-w-[200px] truncate">{detail.address}</span>
+              <span className="max-w-50 truncate">{detail.address}</span>
             </span>
           )}
 

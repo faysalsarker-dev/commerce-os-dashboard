@@ -16,7 +16,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Role, EmployeeStatus } from "@/types/data-types/enums";
+import { EmployeeStatus } from "@/types/data-types/enums";
 
 interface EditUserDialogProps {
   open: boolean;
@@ -24,14 +24,8 @@ interface EditUserDialogProps {
   userName: string;
   isUpdating: boolean;
   onSubmit: (e: React.FormEvent) => void;
-  editName: string;
-  setEditName: (v: string) => void;
-  editEmail: string;
-  setEditEmail: (v: string) => void;
   editPhone: string;
   setEditPhone: (v: string) => void;
-  editRole: Role;
-  setEditRole: (v: Role) => void;
   editStatus: EmployeeStatus;
   setEditStatus: (v: EmployeeStatus) => void;
 }
@@ -42,14 +36,8 @@ export function EditUserDialog({
   userName,
   isUpdating,
   onSubmit,
-  editName,
-  setEditName,
-  editEmail,
-  setEditEmail,
   editPhone,
   setEditPhone,
-  editRole,
-  setEditRole,
   editStatus,
   setEditStatus,
 }: EditUserDialogProps) {
@@ -58,37 +46,13 @@ export function EditUserDialog({
       <DialogContent className="sm:max-w-lg rounded-2xl">
         <form onSubmit={onSubmit}>
           <DialogHeader>
-            <DialogTitle>Edit User Profile</DialogTitle>
+            <DialogTitle>Update contact and status</DialogTitle>
             <DialogDescription>
-              Update basic account information and role assignments for{" "}
-              {userName}.
+              Update the phone number or account status for {userName}. Role changes are handled separately.
             </DialogDescription>
           </DialogHeader>
 
           <div className="grid gap-4 py-4">
-            <div className="grid gap-2">
-              <Label htmlFor="edit-name">Full Name</Label>
-              <Input
-                id="edit-name"
-                value={editName}
-                onChange={(e) => setEditName(e.target.value)}
-                placeholder="Full Name"
-                required
-              />
-            </div>
-
-            <div className="grid gap-2">
-              <Label htmlFor="edit-email">Email Address</Label>
-              <Input
-                id="edit-email"
-                type="email"
-                value={editEmail}
-                onChange={(e) => setEditEmail(e.target.value)}
-                placeholder="name@example.com"
-                required
-              />
-            </div>
-
             <div className="grid gap-2">
               <Label htmlFor="edit-phone">Phone Number</Label>
               <Input
@@ -99,28 +63,7 @@ export function EditUserDialog({
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
-              <div className="grid gap-2">
-                <Label htmlFor="edit-role">Role</Label>
-                <Select
-                  value={editRole}
-                  onValueChange={(val) => setEditRole(val as Role)}
-                >
-                  <SelectTrigger id="edit-role">
-                    <SelectValue placeholder="Select role" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {Object.values(Role)
-                      .filter((r) => r !== Role.SUPER_ADMIN)
-                      .map((r) => (
-                        <SelectItem key={r} value={r}>
-                          {r.replace(/_/g, " ")}
-                        </SelectItem>
-                      ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
+            <div className="grid gap-2">
               <div className="grid gap-2">
                 <Label htmlFor="edit-status">Status</Label>
                 <Select

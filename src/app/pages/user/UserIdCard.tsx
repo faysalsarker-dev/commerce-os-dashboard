@@ -225,7 +225,7 @@ export default function UserIdCard() {
           initial={{ rotateY: side === "front" ? -90 : 90, opacity: 0 }}
           animate={{ rotateY: 0, opacity: 1 }}
           transition={{ duration: 0.35, ease: "easeOut", type: "spring", stiffness: 200, damping: 20 }}
-          className="relative w-[330px] sm:w-[350px] min-h-[540px] rounded-[2rem] overflow-hidden bg-[#fafafa] dark:bg-[#0a0a0a] border border-zinc-200/80 dark:border-zinc-800/80 flex flex-col justify-between text-zinc-900 dark:text-zinc-100"
+          className="relative w-82.5 sm:w-[350px] min-h-[540px] rounded-[2rem] overflow-hidden bg-[#fafafa] dark:bg-[#0a0a0a] border border-zinc-200/80 dark:border-zinc-800/80 flex flex-col justify-between text-zinc-900 dark:text-zinc-100"
           style={{
             boxShadow: "0 30px 60px -12px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255,255,255,0.2)",
           }}
