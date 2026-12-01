@@ -13,11 +13,14 @@ import { productFormConfig } from "@/components/modules/Products/Product.config"
 import { productSchema, type ProductFormValues } from "@/types/validations/product/product"
 import { formatCurrency } from "@/lib/formatCurrency"
 import PageEmptyState from "@/components/shared/common/PageEmptyState"
+import { usePermission } from "@/lib/permissions/usePermission"
 
 
 export default function ProductDetailPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
+  const { can } = usePermission()
+  const canViewPricing = can("view_pricing", "product")
   const { data: response, isLoading, isError } = useGetProductQuery(id!, { skip: !id })
   const product = response?.data
   const [updateProduct] = useUpdateProductMutation()
@@ -71,13 +74,17 @@ export default function ProductDetailPage() {
         meta={
           <>
             <Metric label="Category" value={product.category?.name ?? "Uncategorised"} />
-            <Metric label="Cost price" value={formatCurrency(product.costPrice)} />
-            <Metric label="Selling price" value={formatCurrency(product.sellingPrice)} />
-            <Metric
-              label="Margin"
-              value={formatCurrency(margin)}
-              hint={product.sellingPrice ? `${((margin / product.sellingPrice) * 100).toFixed(1)}%` : undefined}
-            />
+            {canViewPricing && (
+              <>
+                <Metric label="Cost price" value={formatCurrency(product.costPrice)} />
+                <Metric label="Selling price" value={formatCurrency(product.sellingPrice)} />
+                <Metric
+                  label="Margin"
+                  value={formatCurrency(margin)}
+                  hint={product.sellingPrice ? `${((margin / product.sellingPrice) * 100).toFixed(1)}%` : undefined}
+                />
+              </>
+            )}
             <Metric label="Stock on hand" value={stockOnHand} hint={`${totalVariants} SKU${totalVariants === 1 ? "" : "s"}`} />
           </>
         }

@@ -8,10 +8,10 @@ import {
   FilterBar,
   PageContainer,
   PageHeader,
+  StatCardGrid,
 } from "@/components/shared/common"
 import { Can } from "@/components/shared/permissions/Can"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent } from "@/components/ui/card"
 import {
   Sheet,
   SheetContent,
@@ -25,7 +25,7 @@ import {
   useGetOrdersQuery,
   useUpdateOrderMutation,
 } from "@/redux/features/order/order.api"
-import { useGetCampaignsQuery } from "@/redux/features/campaign.api"
+import { useGetCampaignsQuery } from "@/redux/features/campaign/campaign.api"
 import type { FilterConfig } from "@/types/filter/filter.types"
 import { SALE_CHANNEL_LABELS } from "@/types/data-types/sales/sales.types"
 import type {
@@ -46,35 +46,6 @@ import {
 
 type OrderSelection = Pick<OrderListItem, "id"> & {
   sale: Pick<OrderListItem["sale"], "invoiceNo">
-}
-
-function SummaryCard({
-  label,
-  value,
-  detail,
-  icon: Icon,
-}: {
-  label: string
-  value: string
-  detail: string
-  icon: typeof ShoppingBag
-}) {
-  return (
-    <Card className="rounded-2xl border border-border/60 shadow-sm">
-      <CardContent className="flex items-start justify-between gap-3 p-4 sm:p-5">
-        <div className="min-w-0">
-          <p className="text-sm text-muted-foreground">{label}</p>
-          <p className="mt-2 truncate text-2xl font-semibold tracking-tight">
-            {value}
-          </p>
-          <p className="mt-1 text-xs text-muted-foreground">{detail}</p>
-        </div>
-        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
-          <Icon className="size-5" />
-        </span>
-      </CardContent>
-    </Card>
-  )
 }
 
 export default function OrderManagementPage() {
@@ -169,26 +140,32 @@ export default function OrderManagementPage() {
         }
       />
 
-      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        <SummaryCard
-          label="Total orders"
-          value={totalOrders.toLocaleString()}
-          detail="Matching your current filters"
-          icon={ShoppingBag}
-        />
-        <SummaryCard
-          label="Active on this page"
-          value={activeOrders.toLocaleString()}
-          detail="Awaiting completion"
-          icon={PackageCheck}
-        />
-        <SummaryCard
-          label="Order value on this page"
-          value={formatCurrency(orderValue)}
-          detail="Based on listed sales"
-          icon={ClipboardList}
-        />
-      </section>
+      <StatCardGrid
+        className="xl:grid-cols-3"
+        stats={[
+          {
+            title: "Total orders",
+            value: isLoading || isFetching ? "..." : totalOrders.toLocaleString(),
+            description: "Matching your current filters",
+            icon: ShoppingBag,
+            color: "blue",
+          },
+          {
+            title: "Active on this page",
+            value: isLoading || isFetching ? "..." : activeOrders.toLocaleString(),
+            description: "Awaiting completion",
+            icon: PackageCheck,
+            color: "green",
+          },
+          {
+            title: "Order value on this page",
+            value: isLoading || isFetching ? "..." : formatCurrency(orderValue),
+            description: "Based on listed sales",
+            icon: ClipboardList,
+            color: "yellow",
+          },
+        ]}
+      />
 
       <FilterBar filter={filter} filters={orderFilters} />
 

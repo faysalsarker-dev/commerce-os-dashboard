@@ -79,7 +79,7 @@ export function ColorFormDialog({ open, onOpenChange, color, onSubmit }: ColorFo
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-full sm:max-w-[520px] md:max-w-[640px] h-[95vh] ">
+      <DialogContent className="w-full sm:max-w-130 md:max-w-160 h-[95vh] ">
         <DialogHeader>
           <DialogTitle>{isEditing ? "Edit colour" : "Add colour"}</DialogTitle>
           <DialogDescription>

@@ -2,13 +2,19 @@ import { motion } from "framer-motion"
 import { cn } from "@/lib/utils"
 import type { ComponentProps } from "react"
 
-type PageContainerProps = ComponentProps<typeof motion.main>
+
+type PageContainerProps = ComponentProps<typeof motion.main> & {
+  withBack?: boolean
+}
 
 export function PageContainer({
   children,
   className,
+
   ...props
 }: PageContainerProps) {
+
+
   return (
     <motion.main
       initial={{ opacity: 0, y: 6 }}
@@ -24,6 +30,7 @@ export function PageContainer({
       )}
       {...props}
     >
+   
       {children}
     </motion.main>
   )

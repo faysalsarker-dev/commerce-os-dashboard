@@ -2,11 +2,10 @@ import { useMemo, useState } from "react"
 import { CircleDollarSign, Plus, UsersRound, Wallet } from "lucide-react"
 import { useNavigate } from "react-router"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent } from "@/components/ui/card"
 import { DataTable } from "@/components/modules/table"
 import { CustomerFormDialog } from "@/components/modules/customer/CustomerFormDialog"
 import { getDefaultValues, useFilter } from "@/components/modules/filter"
-import { FilterBar, PageContainer, PageHeader } from "@/components/shared/common"
+import { FilterBar, PageContainer, PageHeader, StatCardGrid } from "@/components/shared/common"
 import { useCreateCustomerMutation, useGetCustomersQuery } from "@/redux/features/customer/customer.api"
 import type { CustomerFormValues } from "@/types/data-types/customer/customer.types"
 import { formatCurrency } from "@/lib/formatCurrency"
@@ -18,33 +17,6 @@ import {
   CUSTOMER_PAGE_SIZE,
   CUSTOMER_SORT_OPTIONS,
 } from "./customer.config"
-
-function SummaryCard({
-  label,
-  value,
-  detail,
-  icon: Icon,
-}: {
-  label: string
-  value: string
-  detail: string
-  icon: typeof UsersRound
-}) {
-  return (
-    <Card className="rounded-2xl border border-border/60 shadow-sm">
-      <CardContent className="flex items-start justify-between gap-3 p-4 sm:p-5">
-        <div className="min-w-0">
-          <p className="text-sm text-muted-foreground">{label}</p>
-          <p className="mt-2 truncate text-2xl font-semibold tracking-tight">{value}</p>
-          <p className="mt-1 text-xs text-muted-foreground">{detail}</p>
-        </div>
-        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
-          <Icon className="size-5" />
-        </span>
-      </CardContent>
-    </Card>
-  )
-}
 
 export default function CustomerManagementPage() {
   const navigate = useNavigate()
@@ -111,26 +83,32 @@ export default function CustomerManagementPage() {
         }
       />
 
-      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        <SummaryCard
-          label="Total customers"
-          value={totalCustomers.toLocaleString()}
-          detail="Matching your current search"
-          icon={UsersRound}
-        />
-        <SummaryCard
-          label="Lifetime spend"
-          value={formatCurrency(currentPageSpend)}
-          detail="Customers on this page"
-          icon={CircleDollarSign}
-        />
-        <SummaryCard
-          label="Outstanding balance"
-          value={formatCurrency(currentPageDue)}
-          detail="Customers on this page"
-          icon={Wallet}
-        />
-      </section>
+      <StatCardGrid
+        className="xl:grid-cols-3"
+        stats={[
+          {
+            title: "Total customers",
+            value: isLoading || isFetching ? "..." : totalCustomers.toLocaleString(),
+            description: "Matching your current search",
+            icon: UsersRound,
+            color: "blue",
+          },
+          {
+            title: "Lifetime spend",
+            value: isLoading || isFetching ? "..." : formatCurrency(currentPageSpend),
+            description: "Customers on this page",
+            icon: CircleDollarSign,
+            color: "green",
+          },
+          {
+            title: "Outstanding balance",
+            value: isLoading || isFetching ? "..." : formatCurrency(currentPageDue),
+            description: "Customers on this page",
+            icon: Wallet,
+            color: "yellow",
+          },
+        ]}
+      />
 
       <FilterBar filter={filter} filters={CUSTOMER_FILTER_CONFIG} />
 

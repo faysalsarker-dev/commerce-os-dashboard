@@ -2,6 +2,7 @@ import { baseApi } from "@/redux/baseApi";
 import type {
   Coupon,
   CouponFilters,
+  CouponSummaryResponse,
   CreateCouponPayload,
   UpdateCouponPayload,
   ValidateCouponPayload,
@@ -22,7 +23,10 @@ export const couponApi = baseApi.injectEndpoints({
         method: "POST",
         data,
       }),
-      invalidatesTags: [{ type: "COUPON", id: "LIST" }],
+      invalidatesTags: [
+        { type: "COUPON", id: "LIST" },
+        { type: "COUPON", id: "SUMMARY" },
+      ],
     }),
 
     /**
@@ -44,6 +48,15 @@ export const couponApi = baseApi.injectEndpoints({
               { type: "COUPON" as const, id: "LIST" },
             ]
           : [{ type: "COUPON" as const, id: "LIST" }],
+      keepUnusedDataFor: 60 * 5,
+    }),
+
+    getCouponSummary: builder.query<CouponSummaryResponse, void>({
+      query: () => ({
+        url: `${BASE_URL}/summary`,
+        method: "GET",
+      }),
+      providesTags: [{ type: "COUPON", id: "SUMMARY" }],
       keepUnusedDataFor: 60 * 5,
     }),
 
@@ -74,6 +87,7 @@ export const couponApi = baseApi.injectEndpoints({
       invalidatesTags: (_, __, { id }) => [
         { type: "COUPON", id },
         { type: "COUPON", id: "LIST" },
+        { type: "COUPON", id: "SUMMARY" },
       ],
     }),
 
@@ -88,6 +102,7 @@ export const couponApi = baseApi.injectEndpoints({
       invalidatesTags: (_, __, id) => [
         { type: "COUPON", id },
         { type: "COUPON", id: "LIST" },
+        { type: "COUPON", id: "SUMMARY" },
       ],
     }),
 
@@ -114,6 +129,8 @@ export const {
   // Get All / Search
   useGetCouponsQuery,
   useLazyGetCouponsQuery,
+  useGetCouponSummaryQuery,
+  useLazyGetCouponSummaryQuery,
 
   // Get One
   useGetCouponQuery,

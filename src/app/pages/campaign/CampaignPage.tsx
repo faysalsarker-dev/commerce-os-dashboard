@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from "react"
-import { Megaphone, Plus } from "lucide-react"
-import { Button, Card, CardContent } from "@/components/ui"
+import { CalendarPlus, CheckCircle2, CircleX, Megaphone, Plus } from "lucide-react"
+import { Button } from "@/components/ui"
 import { DataTable } from "@/components/modules/table"
 import { CampaignDialog } from "@/components/modules/campaign"
 import { getDefaultValues } from "@/components/modules/filter"
@@ -8,15 +8,21 @@ import {
   FilterBar,
   PageContainer,
   PageHeader,
+  StatCardGrid,
 } from "@/components/shared/common"
 import { Can } from "@/components/shared/permissions/Can"
 import { useFilter } from "@/hooks/useFilter"
-import { useDeleteCampaignMutation, useGetCampaignsQuery } from "@/redux/hooks"
+import {
+  useDeleteCampaignMutation,
+  useGetCampaignsQuery,
+  useGetCampaignSummaryQuery,
+  useUpdateCampaignMutation,
+} from "@/redux/hooks"
 import type {
   Campaign,
   CampaignFilters,
 } from "@/types/data-types/campaign.types"
-import { handleAsyncMutation } from "@/utils/asyncHandler"
+import { getErrorMessage, handleAsyncMutation } from "@/utils/asyncHandler"
 import {
   CAMPAIGN_FILTER_CONFIG,
   CAMPAIGN_PAGE_CONFIG,
@@ -50,7 +56,13 @@ export default function CampaignPage() {
   }, [filter.queryParams])
 
   const { data: response, isLoading } = useGetCampaignsQuery(queryParams)
+  const {
+    data: summaryResponse,
+    isLoading: isSummaryLoading,
+    error: summaryError,
+  } = useGetCampaignSummaryQuery()
   const [deleteCampaign] = useDeleteCampaignMutation()
+  const [updateCampaign] = useUpdateCampaignMutation()
 
   const openCreateDialog = () => {
     setEditingCampaign(null)
@@ -68,16 +80,52 @@ export default function CampaignPage() {
     [deleteCampaign]
   )
 
+  const handleEdit = useCallback((campaign: Campaign) => {
+    setEditingCampaign(campaign)
+    setDialogOpen(true)
+  }, [])
+
+  const handleEndCampaign = useCallback(
+    (campaign: Campaign) =>
+      handleAsyncMutation(
+        () =>
+          updateCampaign({
+            id: campaign.id,
+            data: { isCampEnd: true, isActive: false },
+          }).unwrap(),
+        {
+          successMessage: `Campaign "${campaign.name}" ended`,
+          errorMessage: "Unable to end campaign",
+        }
+      ),
+    [updateCampaign]
+  )
+
+  const handleDeactivateCampaign = useCallback(
+    (campaign: Campaign) =>
+      handleAsyncMutation(
+        () =>
+          updateCampaign({
+            id: campaign.id,
+            data: { isActive: false },
+          }).unwrap(),
+        {
+          successMessage: `Campaign "${campaign.name}" deactivated`,
+          errorMessage: "Unable to deactivate campaign",
+        }
+      ),
+    [updateCampaign]
+  )
+
   const columns = useMemo(
     () =>
       createCampaignTableColumns({
-        onEdit: (campaign) => {
-          setEditingCampaign(campaign)
-          setDialogOpen(true)
-        },
+        onEdit: handleEdit,
         onDelete: handleDelete,
+        onEnd: handleEndCampaign,
+        onDeactivate: handleDeactivateCampaign,
       }),
-    [handleDelete]
+    [handleDeactivateCampaign, handleDelete, handleEdit, handleEndCampaign]
   )
 
   const handleDialogOpenChange = (open: boolean) => {
@@ -86,13 +134,9 @@ export default function CampaignPage() {
   }
 
   const campaigns = response?.data ?? []
-  const totalCampaigns = response?.meta?.total ?? campaigns.length
-  const activeCampaigns = campaigns.filter(
-    (campaign) => campaign.isActive
-  ).length
-  const endedCampaigns = campaigns.filter(
-    (campaign) => campaign.isCampEnd
-  ).length
+  const summary = summaryResponse?.summary
+  const summaryValue = (value?: number) =>
+    isSummaryLoading ? "..." : value?.toLocaleString() ?? "—"
 
   return (
     <PageContainer>
@@ -113,26 +157,46 @@ export default function CampaignPage() {
         }
       />
 
-      <section className="grid gap-3 sm:grid-cols-3">
-        <SummaryCard
-          label="Campaigns"
-          value={totalCampaigns}
-          detail="Matching current filters"
-          icon={Megaphone}
-        />
-        <SummaryCard
-          label="Active"
-          value={activeCampaigns}
-          detail="Active on this page"
-          icon={Megaphone}
-        />
-        <SummaryCard
-          label="Ended"
-          value={endedCampaigns}
-          detail="Ended on this page"
-          icon={Megaphone}
-        />
-      </section>
+      {summaryError && (
+        <p role="alert" className="text-sm text-destructive">
+          Campaign summary could not be loaded:{" "}
+          {getErrorMessage(summaryError, "Please refresh the page and try again.")}
+        </p>
+      )}
+      <StatCardGrid
+        className="xl:grid-cols-4"
+        stats={[
+          {
+            title: "Campaigns",
+            value: summaryValue(summary?.total),
+            description: "All campaigns",
+            icon: Megaphone,
+            color: "blue",
+          },
+          {
+            title: "Active",
+            value: summaryValue(summary?.active),
+            description: "Currently active campaigns",
+            icon: CheckCircle2,
+            color: "green",
+          },
+          {
+            title: "Ended",
+            value: summaryValue(summary?.ended),
+            description: "Marked as ended",
+            icon: CircleX,
+            color: "yellow",
+          },
+          {
+            title: "This Month",
+            value: summaryValue(summary?.createdThisMonth.current),
+            description: "Compared with the same period last month",
+            change: summary?.createdThisMonth.changePercentage ?? undefined,
+            icon: CalendarPlus,
+            color: "blue",
+          },
+        ]}
+      />
 
       <FilterBar filter={filter} filters={CAMPAIGN_FILTER_CONFIG} />
 
@@ -152,34 +216,5 @@ export default function CampaignPage() {
         meta={response?.meta}
       />
     </PageContainer>
-  )
-}
-
-function SummaryCard({
-  label,
-  value,
-  detail,
-  icon: Icon,
-}: {
-  label: string
-  value: number
-  detail: string
-  icon: typeof Megaphone
-}) {
-  return (
-    <Card className="rounded-2xl border border-border/60 shadow-xs">
-      <CardContent className="flex items-start justify-between gap-3 p-4 sm:p-5">
-        <div className="min-w-0">
-          <p className="text-sm font-medium text-muted-foreground">{label}</p>
-          <p className="mt-2 text-2xl font-semibold tracking-tight text-foreground">
-            {value.toLocaleString()}
-          </p>
-          <p className="mt-1 text-xs text-muted-foreground">{detail}</p>
-        </div>
-        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
-          <Icon className="size-5" />
-        </span>
-      </CardContent>
-    </Card>
   )
 }

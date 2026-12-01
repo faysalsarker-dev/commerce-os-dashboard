@@ -428,7 +428,7 @@ const renderers: Record<
           height: size,
         }}
       >
-        <AvatarImage src={src} />
+        <AvatarImage src={src} className={`rounded-${imageOptions.rounded ?? "none"}`} />
         <AvatarFallback>
           <ImageOff className="h-4 w-4" />
         </AvatarFallback>

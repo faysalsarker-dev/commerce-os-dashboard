@@ -8,6 +8,7 @@ import type {
   Product,
   ProductColor,
   ProductQueryParams,
+  ProductSummaryResponse,
   ProductVariant,
   StockMovement,
   UpdateProductPayload,
@@ -33,7 +34,10 @@ export const productApi = baseApi.injectEndpoints({
           method: "POST",
           data,
         }),
-        invalidatesTags: [{ type: "PRODUCT", id: "LIST" }],
+        invalidatesTags: [
+          { type: "PRODUCT", id: "LIST" },
+          { type: "PRODUCT", id: "SUMMARY" },
+        ],
       }
     ),
 
@@ -59,6 +63,15 @@ export const productApi = baseApi.injectEndpoints({
       keepUnusedDataFor: 60 * 5,
     }),
 
+    getProductSummary: builder.query<ProductSummaryResponse, void>({
+      query: () => ({
+        url: `${PRODUCT_BASE}/summary`,
+        method: "GET",
+      }),
+      providesTags: [{ type: "PRODUCT", id: "SUMMARY" }],
+      keepUnusedDataFor: 60 * 5,
+    }),
+
     getProduct: builder.query<ApiResponse<Product>, string>({
       query: (id) => ({
         url: `${PRODUCT_BASE}/${id}`,
@@ -80,6 +93,7 @@ export const productApi = baseApi.injectEndpoints({
       invalidatesTags: (_, __, { id }) => [
         { type: "PRODUCT", id },
         { type: "PRODUCT", id: "LIST" },
+        { type: "PRODUCT", id: "SUMMARY" },
       ],
     }),
 
@@ -91,6 +105,7 @@ export const productApi = baseApi.injectEndpoints({
       invalidatesTags: (_, __, { id }) => [
         { type: "PRODUCT", id },
         { type: "PRODUCT", id: "LIST" },
+        { type: "PRODUCT", id: "SUMMARY" },
       ],
     }),
 
@@ -116,6 +131,7 @@ export const productApi = baseApi.injectEndpoints({
       invalidatesTags: (_, __, payload) => [
         { type: "PRODUCT", id: (payload as any)?.productId || "LIST" },
         { type: "PRODUCT", id: "LIST" },
+        { type: "PRODUCT", id: "SUMMARY" },
       ],
     }),
 
@@ -135,6 +151,7 @@ export const productApi = baseApi.injectEndpoints({
       invalidatesTags: (_, __, { productId }) => [
         { type: "PRODUCT", id: productId || "LIST" },
         { type: "PRODUCT", id: "LIST" },
+        { type: "PRODUCT", id: "SUMMARY" },
       ],
     }),
 
@@ -149,6 +166,7 @@ export const productApi = baseApi.injectEndpoints({
       invalidatesTags: (_, __, { productId }) => [
         { type: "PRODUCT", id: productId || "LIST" },
         { type: "PRODUCT", id: "LIST" },
+        { type: "PRODUCT", id: "SUMMARY" },
       ],
     }),
 
@@ -175,6 +193,7 @@ export const productApi = baseApi.injectEndpoints({
       invalidatesTags: (_, __, payload) => [
         { type: "PRODUCT", id: (payload as any)?.productId || "LIST" },
         { type: "PRODUCT", id: "LIST" },
+        { type: "PRODUCT", id: "SUMMARY" },
       ],
     }),
 
@@ -189,6 +208,7 @@ export const productApi = baseApi.injectEndpoints({
       }),
       invalidatesTags: (_, __, { productId }) => [
         { type: "PRODUCT", id: productId },
+        { type: "PRODUCT", id: "SUMMARY" },
       ],
     }),
 
@@ -202,6 +222,7 @@ export const productApi = baseApi.injectEndpoints({
       }),
       invalidatesTags: (_, __, { productId }) => [
         { type: "PRODUCT", id: productId },
+        { type: "PRODUCT", id: "SUMMARY" },
       ],
     }),
 
@@ -224,6 +245,7 @@ export const productApi = baseApi.injectEndpoints({
       }),
       invalidatesTags: (_, __, { productId }) => [
         { type: "PRODUCT", id: productId },
+        { type: "PRODUCT", id: "SUMMARY" },
       ],
     }),
   }),
@@ -234,6 +256,8 @@ export const {
 
   useGetProductsQuery,
   useLazyGetProductsQuery,
+  useGetProductSummaryQuery,
+  useLazyGetProductSummaryQuery,
 
   useGetProductQuery,
   useLazyGetProductQuery,

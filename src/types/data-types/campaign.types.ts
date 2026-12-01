@@ -1,3 +1,8 @@
+import type {
+  SummaryApiResponse,
+  SummaryComparison,
+} from "@/types/shared"
+
 export const CAMPAIGN_PLATFORMS = [
   "FACEBOOK",
   "INSTAGRAM",
@@ -52,3 +57,12 @@ export interface CampaignFilters {
   isCampEnd?: boolean
   searchTerm?: string
 }
+
+export interface CampaignSummary {
+  total: number
+  active: number
+  ended: number
+  createdThisMonth: SummaryComparison
+}
+
+export type CampaignSummaryResponse = SummaryApiResponse<CampaignSummary>

@@ -1,20 +1,20 @@
 import { useMemo, useState } from "react";
-import { Plus, Tag, CheckCircle2, TicketPercent } from "lucide-react";
-import { Card, CardContent } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
 import { DataTable } from "@/components/modules/table";
 import { getDefaultValues, useFilter } from "@/components/modules/filter";
 import {
   FilterBar,
   PageContainer,
   PageHeader,
+  StatCardGrid,
 } from "@/components/shared/common";
 import { CouponDialog } from "@/components/modules/coupon";
+import { CalendarPlus, CheckCircle2, CircleX, Tag, TicketPercent } from "lucide-react";
 import {
   useDeleteCouponMutation,
   useGetCouponsQuery,
+  useGetCouponSummaryQuery,
 } from "@/redux/hooks";
-import { handleAsyncMutation } from "@/utils/asyncHandler";
+import { getErrorMessage, handleAsyncMutation } from "@/utils/asyncHandler";
 import type { Coupon } from "@/types/data-types/coupon/coupon.types";
 import {
   COUPON_FILTER_CONFIG,
@@ -22,35 +22,6 @@ import {
   COUPON_SORT_OPTIONS,
   createCouponTableColumns,
 } from "./coupon.config";
-
-function SummaryCard({
-  label,
-  value,
-  detail,
-  icon: Icon,
-}: {
-  label: string;
-  value: string | number;
-  detail: string;
-  icon: typeof Tag;
-}) {
-  return (
-    <Card className="rounded-2xl border border-border/60 shadow-xs">
-      <CardContent className="flex items-start justify-between gap-3 p-4 sm:p-5">
-        <div className="min-w-0">
-          <p className="text-sm font-medium text-muted-foreground">{label}</p>
-          <p className="mt-2 truncate text-2xl font-semibold tracking-tight text-foreground">
-            {value}
-          </p>
-          <p className="mt-1 text-xs text-muted-foreground">{detail}</p>
-        </div>
-        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
-          <Icon className="size-5" />
-        </span>
-      </CardContent>
-    </Card>
-  );
-}
 
 export default function CouponPage() {
   const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -66,7 +37,7 @@ export default function CouponPage() {
     const selectedSort = filter.values.sort ?? COUPON_SORT_OPTIONS[0].value;
     const isDescending = typeof selectedSort === "string" && selectedSort.startsWith("-");
 
-    const params: Record<string, any> = {
+    const params: Record<string, string | number | boolean | undefined> = {
       ...filter.queryParams,
       sortBy: isDescending ? selectedSort.slice(1) : selectedSort,
       sortOrder: isDescending ? "desc" : "asc",
@@ -86,19 +57,21 @@ export default function CouponPage() {
   }, [filter.queryParams, filter.values]);
 
   const { data: response, isLoading } = useGetCouponsQuery(queryParams);
+  const {
+    data: summaryResponse,
+    isLoading: isSummaryLoading,
+    error: summaryError,
+  } = useGetCouponSummaryQuery();
   const [deleteCoupon] = useDeleteCouponMutation();
 
   const coupons = response?.data ?? [];
-  const totalCount = response?.meta?.total ?? coupons.length;
-  const activeCount = coupons.filter(
-    (c) =>
-      c.isActive &&
-      (!c.endDate || new Date(c.endDate) >= new Date())
-  ).length;
+  const summary = summaryResponse?.summary;
   const totalRedemptions = coupons.reduce(
-    (acc, c) => acc + (c.usageCount || 0),
+    (total, coupon) => total + (coupon.usageCount || 0),
     0
   );
+  const summaryValue = (value?: number) =>
+    isSummaryLoading ? "..." : value?.toLocaleString() ?? "—";
 
   const openCreateDialog = () => {
     setEditingCoupon(null);
@@ -133,40 +106,50 @@ export default function CouponPage() {
       <PageHeader
         title={COUPON_PAGE_CONFIG.title}
         description={COUPON_PAGE_CONFIG.description}
-        noAction
-        actions={
-          <Button
-            onClick={openCreateDialog}
-            className="h-10 gap-2 rounded-xl"
-            type="button"
-          >
-            <Plus className="size-4" />
-            Add Coupon
-          </Button>
-        }
+        onClick={openCreateDialog}
+
+      />
+      <StatCardGrid
+        stats={[
+          {
+            title: "Coupons",
+            value: summaryValue(summary?.total),
+            description: "Total coupons",
+            icon: Tag,
+            color: "blue",
+          },
+          {
+            title: "Active",
+            value: summaryValue(summary?.active),
+            description: "Currently active coupons",
+            icon: CheckCircle2,
+            color: "green",
+          },
+          {
+            title: "Inactive",
+            value: summaryValue(summary?.inactive),
+            description: "Not currently active",
+            icon: CircleX,
+            color: "yellow",
+          },
+          {
+            title: "Created",
+            value: summaryValue(summary?.created.current),
+            description: "Compared with the previous period",
+            change: summary?.created.changePercentage ?? undefined,
+            icon: CalendarPlus,
+            color: "blue",
+          },
+          {
+            title: "Redemptions on this page",
+            value: isLoading ? "..." : totalRedemptions.toLocaleString(),
+            description: "Usage across the listed coupons",
+            icon: TicketPercent,
+            color: "green",
+          },
+        ]}
       />
 
-      {/* Metric / Summary Cards */}
-      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        <SummaryCard
-          label="Total Coupons"
-          value={totalCount.toLocaleString()}
-          detail="Total campaigns configured"
-          icon={Tag}
-        />
-        <SummaryCard
-          label="Active Coupons"
-          value={activeCount.toLocaleString()}
-          detail="Currently valid and redeemable"
-          icon={CheckCircle2}
-        />
-        <SummaryCard
-          label="Total Redemptions"
-          value={totalRedemptions.toLocaleString()}
-          detail="Redemptions recorded"
-          icon={TicketPercent}
-        />
-      </section>
 
       {/* Filters */}
       <FilterBar filter={filter} filters={COUPON_FILTER_CONFIG} />

@@ -20,14 +20,17 @@ import {
   DollarSign,
   Package,
 } from "lucide-react"
-import { PageContainer, PageHeader } from "@/components/shared/common"
+import {
+  PageContainer,
+  PageHeader,
+  StatCardGrid,
+} from "@/components/shared/common"
 import {
   BarChartCard,
   MainChart,
   PieChartCard,
   RankListCard,
   StackedBarChartCard,
-  StatCard,
   type PieChartSortOption,
   type TimeframePeriod,
 } from "@/components/modules/charts"
@@ -460,79 +463,75 @@ export default function FinanceReportPage() {
               {summary ? (
                 <>
                   {/* ── 4 primary KPI cards ── */}
-                  <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                    <StatCard
-                      title="Net Sales"
-                      value={formatCurrency(summary.netSales)}
-                      description="After refunds deducted"
-                      icon={DollarSign}
-                      tone="primary"
-                      trend={{ value: "vs last period", up: true, label: "" }}
-                      sparkline={report?.chart.slice(-7).map((p) => p.income) ?? []}
-                      badge="Revenue"
-                    />
-                    <StatCard
-                      title="Net Cash Flow"
-                      value={formatCurrency(summary.netCashFlow)}
-                      description={`Income ${formatCurrency(summary.income)} − Expenses ${formatCurrency(summary.expenses)}`}
-                      icon={TrendingUp}
-                      tone={summary.netCashFlow >= 0 ? "emerald" : "rose"}
-                      sparkline={report?.chart.slice(-7).map((p) => p.netFlow) ?? []}
-                    />
-                    <StatCard
-                      title="Avg. Order Value"
-                      value={formatCurrency(summary.averageOrderValue)}
-                      description={`${summary.totalSalesCount.toLocaleString()} completed sales`}
-                      icon={ShoppingBag}
-                      tone="amber"
-                      sparkline={[1200, 1340, 1290, 1420, 1380, 1470, summary.averageOrderValue]}
-                      badge="AOV"
-                    />
-                    <StatCard
-                      title="Outstanding Dues"
-                      value={formatCurrency(summary.outstandingDues)}
-                      description={`${report?.dueSummary.saleCount ?? 0} sales with balance`}
-                      icon={Wallet}
-                      tone="rose"
-                      badge="Uncollected"
-                    />
-                  </div>
+                  <StatCardGrid
+                    className="lg:grid-cols-4"
+                    stats={[
+                      {
+                        title: "Net Sales",
+                        value: formatCurrency(summary.netSales),
+                        description: "After refunds deducted",
+                        icon: DollarSign,
+                        color: "blue",
+                      },
+                      {
+                        title: "Net Cash Flow",
+                        value: formatCurrency(summary.netCashFlow),
+                        description: `Income ${formatCurrency(summary.income)} − Expenses ${formatCurrency(summary.expenses)}`,
+                        icon: TrendingUp,
+                        color: summary.netCashFlow >= 0 ? "green" : "red",
+                      },
+                      {
+                        title: "Avg. Order Value",
+                        value: formatCurrency(summary.averageOrderValue),
+                        description: `${summary.totalSalesCount.toLocaleString()} completed sales`,
+                        icon: ShoppingBag,
+                        color: "yellow",
+                      },
+                      {
+                        title: "Outstanding Dues",
+                        value: formatCurrency(summary.outstandingDues),
+                        description: `${report?.dueSummary.saleCount ?? 0} sales with balance`,
+                        icon: Wallet,
+                        color: "red",
+                      },
+                    ]}
+                  />
 
                   {/* ── Expandable secondary KPIs ── */}
                   {showAllKpis && (
-                    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                      <StatCard
-                        title="Gross Sales"
-                        value={formatCurrency(summary.grossSales)}
-                        description="Before refunds"
-                        icon={BarChart2}
-                        tone="primary"
-                      />
-                      <StatCard
-                        title="Total Refunds"
-                        value={formatCurrency(summary.refunds)}
-                        description={`${report?.refundSummary.refundCount ?? 0} return orders`}
-                        icon={ArrowDownRight}
-                        tone="rose"
-                        badge="Returns"
-                      />
-                      <StatCard
-                        title="Items Sold"
-                        value={summary.totalItemsSold.toLocaleString()}
-                        description="Total units across all orders"
-                        icon={Activity}
-                        tone="emerald"
-                        live
-                      />
-                      <StatCard
-                        title="Low-Stock Variants"
-                        value={summary.lowStockVariants.toLocaleString()}
-                        description="Variants with ≤ 10 units"
-                        icon={AlertTriangle}
-                        tone="amber"
-                        badge="Alert"
-                      />
-                    </div>
+                    <StatCardGrid
+                      className="lg:grid-cols-4"
+                      stats={[
+                        {
+                          title: "Gross Sales",
+                          value: formatCurrency(summary.grossSales),
+                          description: "Before refunds",
+                          icon: BarChart2,
+                          color: "blue",
+                        },
+                        {
+                          title: "Total Refunds",
+                          value: formatCurrency(summary.refunds),
+                          description: `${report?.refundSummary.refundCount ?? 0} return orders`,
+                          icon: ArrowDownRight,
+                          color: "red",
+                        },
+                        {
+                          title: "Items Sold",
+                          value: summary.totalItemsSold.toLocaleString(),
+                          description: "Total units across all orders",
+                          icon: Activity,
+                          color: "green",
+                        },
+                        {
+                          title: "Low-Stock Variants",
+                          value: summary.lowStockVariants.toLocaleString(),
+                          description: "Variants with ≤ 10 units",
+                          icon: AlertTriangle,
+                          color: "yellow",
+                        },
+                      ]}
+                    />
                   )}
                   <div className="flex justify-center">
                     <Button
@@ -781,19 +780,39 @@ export default function FinanceReportPage() {
               )}
 
               {/* ── Disposition Summary Stats ── */}
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                {[
-                  { label: "Sales Count", value: dispositionReport.summary.salesCount.toLocaleString(), color: "#3b82f6" },
-                  { label: "Exchange Count", value: dispositionReport.summary.exchangeCount.toLocaleString(), color: "#f59e0b" },
-                  { label: "Return Rate", value: `${dispositionReport.summary.returnedUnitRate.toFixed(1)}%`, color: "#ef4444" },
-                  { label: "Exchange Rate", value: `${dispositionReport.summary.exchangedUnitRate.toFixed(1)}%`, color: "#f97316" },
-                ].map((item) => (
-                  <div key={item.label} className="rounded-2xl border border-border/60 bg-muted/20 px-5 py-4">
-                    <p className="text-xs text-muted-foreground mb-1">{item.label}</p>
-                    <p className="text-2xl font-bold tabular-nums" style={{ color: item.color }}>{item.value}</p>
-                  </div>
-                ))}
-              </div>
+              <StatCardGrid
+                className="lg:grid-cols-4"
+                stats={[
+                  {
+                    title: "Sales Count",
+                    value: dispositionReport.summary.salesCount.toLocaleString(),
+                    description: "Sales in the selected date range",
+                    icon: ShoppingBag,
+                    color: "blue",
+                  },
+                  {
+                    title: "Exchange Count",
+                    value: dispositionReport.summary.exchangeCount.toLocaleString(),
+                    description: "Completed exchanges",
+                    icon: Repeat2,
+                    color: "yellow",
+                  },
+                  {
+                    title: "Return Rate",
+                    value: `${dispositionReport.summary.returnedUnitRate.toFixed(1)}%`,
+                    description: "Units returned",
+                    icon: ArrowDownRight,
+                    color: "red",
+                  },
+                  {
+                    title: "Exchange Rate",
+                    value: `${dispositionReport.summary.exchangedUnitRate.toFixed(1)}%`,
+                    description: "Units exchanged",
+                    icon: RefreshCw,
+                    color: "yellow",
+                  },
+                ]}
+              />
             </TabsContent>
 
             {/* ══════════════════════════════════════════════════════════
@@ -803,40 +822,45 @@ export default function FinanceReportPage() {
               {profitData ? (
                 <>
                   {/* ── 4 KPI Stat Cards ── */}
-                  <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                    <StatCard
-                      title="Gross Merchandise Sales"
-                      value={formatCurrency(profitData.summary.grossMerchandiseSales)}
-                      description="Total sales before refunds"
-                      icon={TrendingUp}
-                      tone="primary"
-                      sparkline={[800000, 950000, 1100000, 1050000, 1200000, 1150000, profitData.summary.grossMerchandiseSales]}
-                    />
-                    <StatCard
-                      title="Net Merchandise Sales"
-                      value={formatCurrency(profitData.summary.netMerchandiseSales)}
-                      description={`After ${formatCurrency(profitData.summary.refunds)} refunds`}
-                      icon={ShoppingBag}
-                      tone="emerald"
-                      sparkline={[700000, 850000, 990000, 940000, 1080000, 1030000, profitData.summary.netMerchandiseSales]}
-                    />
-                    <StatCard
-                      title="Gross Profit"
-                      value={profitData.summary.grossProfit != null ? formatCurrency(profitData.summary.grossProfit) : "N/A"}
-                      description={`COGS: ${profitData.summary.costOfGoodsSold != null ? formatCurrency(profitData.summary.costOfGoodsSold) : "Incomplete data"}`}
-                      icon={BarChart2}
-                      tone="amber"
-                      sparkline={[300000, 400000, 450000, 420000, 490000, 460000, profitData.summary.grossProfit ?? 0]}
-                    />
-                    <StatCard
-                      title="Operating Profit"
-                      value={profitData.summary.operatingProfit != null ? formatCurrency(profitData.summary.operatingProfit) : "N/A"}
-                      description={`Operating expenses: ${formatCurrency(profitData.summary.expenses)}`}
-                      icon={Percent}
-                      tone={profitData.summary.operatingProfit != null && profitData.summary.operatingProfit >= 0 ? "emerald" : "rose"}
-                      sparkline={[150000, 220000, 270000, 240000, 300000, 280000, profitData.summary.operatingProfit ?? 0]}
-                    />
-                  </div>
+                  <StatCardGrid
+                    className="lg:grid-cols-4"
+                    stats={[
+                      {
+                        title: "Gross Merchandise Sales",
+                        value: formatCurrency(profitData.summary.grossMerchandiseSales),
+                        description: "Total sales before refunds",
+                        icon: TrendingUp,
+                        color: "blue",
+                      },
+                      {
+                        title: "Net Merchandise Sales",
+                        value: formatCurrency(profitData.summary.netMerchandiseSales),
+                        description: `After ${formatCurrency(profitData.summary.refunds)} refunds`,
+                        icon: ShoppingBag,
+                        color: "green",
+                      },
+                      {
+                        title: "Gross Profit",
+                        value: profitData.summary.grossProfit != null
+                          ? formatCurrency(profitData.summary.grossProfit)
+                          : "N/A",
+                        description: `COGS: ${profitData.summary.costOfGoodsSold != null ? formatCurrency(profitData.summary.costOfGoodsSold) : "Incomplete data"}`,
+                        icon: BarChart2,
+                        color: "yellow",
+                      },
+                      {
+                        title: "Operating Profit",
+                        value: profitData.summary.operatingProfit != null
+                          ? formatCurrency(profitData.summary.operatingProfit)
+                          : "N/A",
+                        description: `Operating expenses: ${formatCurrency(profitData.summary.expenses)}`,
+                        icon: Percent,
+                        color: profitData.summary.operatingProfit != null && profitData.summary.operatingProfit >= 0
+                          ? "green"
+                          : "red",
+                      },
+                    ]}
+                  />
 
                   {/* ── Waterfall Bar Chart ── */}
                   <BarChartCard
@@ -1103,32 +1127,32 @@ export default function FinanceReportPage() {
               {/* ── Order Operations KPI Cards ── */}
               {orderOpsData ? (
                 <>
-                  <div className="grid gap-4 sm:grid-cols-3">
-                    <StatCard
-                      title="Total Orders"
-                      value={orderOpsData.summary.totalOrders.toLocaleString()}
-                      description="All orders created in period"
-                      icon={ShoppingBag}
-                      tone="primary"
-                      sparkline={[80, 95, 110, 105, 120, 115, orderOpsData.summary.totalOrders]}
-                    />
-                    <StatCard
-                      title="Cancelled Orders"
-                      value={orderOpsData.summary.cancelledOrders.toLocaleString()}
-                      description={`${orderOpsData.summary.cancellationRate.toFixed(1)}% cancellation rate`}
-                      icon={ArrowDownRight}
-                      tone="rose"
-                      sparkline={[3, 5, 4, 6, 5, 4, orderOpsData.summary.cancelledOrders]}
-                    />
-                    <StatCard
-                      title="Delivery Success"
-                      value={`${(100 - orderOpsData.summary.cancellationRate).toFixed(1)}%`}
-                      description="Orders successfully fulfilled"
-                      icon={Truck}
-                      tone="emerald"
-                      sparkline={[92, 93, 94, 93, 95, 96, 100 - orderOpsData.summary.cancellationRate]}
-                    />
-                  </div>
+                  <StatCardGrid
+                    className="sm:grid-cols-3 xl:grid-cols-3"
+                    stats={[
+                      {
+                        title: "Total Orders",
+                        value: orderOpsData.summary.totalOrders.toLocaleString(),
+                        description: "All orders created in period",
+                        icon: ShoppingBag,
+                        color: "blue",
+                      },
+                      {
+                        title: "Cancelled Orders",
+                        value: orderOpsData.summary.cancelledOrders.toLocaleString(),
+                        description: `${orderOpsData.summary.cancellationRate.toFixed(1)}% cancellation rate`,
+                        icon: ArrowDownRight,
+                        color: "red",
+                      },
+                      {
+                        title: "Delivery Success",
+                        value: `${(100 - orderOpsData.summary.cancellationRate).toFixed(1)}%`,
+                        description: "Orders successfully fulfilled",
+                        icon: Truck,
+                        color: "green",
+                      },
+                    ]}
+                  />
 
                   {/* ── Orders by Status + Shipments by Status ── */}
                   <div className="grid gap-6 lg:grid-cols-2">
@@ -1273,32 +1297,34 @@ export default function FinanceReportPage() {
               {expenseMonitoringData ? (
                 <>
                   {/* ── 3 KPI Cards ── */}
-                  <div className="grid gap-4 sm:grid-cols-3">
-                    <StatCard
-                      title="Total Expenses"
-                      value={formatCurrency(expenseMonitoringData.summary.totalExpenses)}
-                      description="All recorded expenses in period"
-                      icon={Receipt}
-                      tone="rose"
-                      sparkline={[12000, 15000, 13500, 16000, 14500, 17000, expenseMonitoringData.summary.totalExpenses]}
-                    />
-                    <StatCard
-                      title="Expense Entries"
-                      value={expenseMonitoringData.summary.expenseCount.toLocaleString()}
-                      description="Total recorded expense transactions"
-                      icon={Package}
-                      tone="amber"
-                    />
-                    <StatCard
-                      title="Avg per Entry"
-                      value={expenseMonitoringData.summary.expenseCount > 0
-                        ? formatCurrency(expenseMonitoringData.summary.totalExpenses / expenseMonitoringData.summary.expenseCount)
-                        : "৳0"}
-                      description="Average single expense amount"
-                      icon={DollarSign}
-                      tone="primary"
-                    />
-                  </div>
+                  <StatCardGrid
+                    className="sm:grid-cols-3 xl:grid-cols-3"
+                    stats={[
+                      {
+                        title: "Total Expenses",
+                        value: formatCurrency(expenseMonitoringData.summary.totalExpenses),
+                        description: "All recorded expenses in period",
+                        icon: Receipt,
+                        color: "red",
+                      },
+                      {
+                        title: "Expense Entries",
+                        value: expenseMonitoringData.summary.expenseCount.toLocaleString(),
+                        description: "Total recorded expense transactions",
+                        icon: Package,
+                        color: "yellow",
+                      },
+                      {
+                        title: "Avg per Entry",
+                        value: expenseMonitoringData.summary.expenseCount > 0
+                          ? formatCurrency(expenseMonitoringData.summary.totalExpenses / expenseMonitoringData.summary.expenseCount)
+                          : "৳0",
+                        description: "Average single expense amount",
+                        icon: DollarSign,
+                        color: "blue",
+                      },
+                    ]}
+                  />
 
                   {/* ── Expenses by Category bar chart ── */}
                   {expenseMonitoringData.expensesByCategory.length > 0 && (

@@ -1,3 +1,4 @@
+import { CalendarClock, CirclePause } from "lucide-react"
 import { StatusBadge } from "@/components/ui/status-badge"
 import { search, select } from "@/components/modules/filter"
 import {
@@ -55,11 +56,20 @@ export const CAMPAIGN_FILTER_CONFIG = [
 type CampaignTableHandlers = {
   onEdit: (campaign: Campaign) => void
   onDelete: (campaign: Campaign) => void
+  onEnd: (campaign: Campaign) => void
+  onDeactivate: (campaign: Campaign) => void
 }
+
+const isCampaignEnded = (campaign: Campaign) =>
+  campaign.isCampEnd ||
+  (campaign.endDate !== null &&
+    new Date(campaign.endDate).getTime() <= Date.now())
 
 export const createCampaignTableColumns = ({
   onEdit,
   onDelete,
+  onEnd,
+  onDeactivate,
 }: CampaignTableHandlers) =>
   createColumns<Campaign>({
     resource: "campaign",
@@ -114,8 +124,12 @@ export const createCampaignTableColumns = ({
         label: "Status",
         render: (campaign) => (
           <StatusBadge
-            value={campaign.isActive}
-            text={campaign.isActive ? "Active" : "Inactive"}
+            value={campaign.isActive && !isCampaignEnded(campaign)}
+            text={
+              campaign.isActive && !isCampaignEnded(campaign)
+                ? "Active"
+                : "Inactive"
+            }
           />
         ),
       }),
@@ -123,8 +137,8 @@ export const createCampaignTableColumns = ({
         label: "Period",
         render: (campaign) => (
           <StatusBadge
-            value={campaign.isCampEnd ? "completed" : "active"}
-            text={campaign.isCampEnd ? "Ended" : "Ongoing"}
+            value={isCampaignEnded(campaign) ? "completed" : "active"}
+            text={isCampaignEnded(campaign) ? "Ended" : "Ongoing"}
           />
         ),
       }),
@@ -132,6 +146,31 @@ export const createCampaignTableColumns = ({
         action.edit<Campaign>({
           can: "edit",
           onClick: onEdit,
+        }),
+        action.custom<Campaign>({
+          label: "End campaign",
+          icon: CalendarClock,
+          can: "edit",
+          variant: "destructive",
+          confirm: true,
+          confirmTitle: "End campaign?",
+          confirmDescription:
+            "This marks the campaign as ended and makes it inactive.",
+          confirmLabel: "End campaign",
+          hidden: (campaign) => campaign.isCampEnd,
+          onClick: onEnd,
+        }),
+        action.custom<Campaign>({
+          label: "Deactivate",
+          icon: CirclePause,
+          can: "edit",
+          confirm: true,
+          confirmTitle: "Deactivate campaign?",
+          confirmDescription:
+            "This campaign will become inactive without marking its period as ended.",
+          confirmLabel: "Deactivate",
+          hidden: (campaign) => !campaign.isActive,
+          onClick: onDeactivate,
         }),
         action.delete<Campaign>({
           can: "delete",

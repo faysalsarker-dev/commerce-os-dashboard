@@ -12,10 +12,9 @@ import {
 import { useParams } from "react-router";
 import { toast } from "sonner";
 
-import { PageContainer } from "@/components/shared/common";
+import { PageContainer, StatCardGrid } from "@/components/shared/common";
 import PageEmptyState from "@/components/shared/common/PageEmptyState";
 import {
-  StatCard,
   TabNav,
   type TabItem,
   SalaryTable,
@@ -229,6 +228,7 @@ export function UserDetailsPage() {
   /* ─── Render ─── */
   return (
     <PageContainer className="space-y-6">
+
       <motion.div
         variants={container}
         initial="hidden"
@@ -290,25 +290,32 @@ export function UserDetailsPage() {
                   />
                 ) : (
                   <>
-                    <div className="grid gap-4 sm:grid-cols-3">
-                      <StatCard
-                        icon={BadgeDollarSign}
-                        label={`Total Paid in ${currentYear}`}
-                        value={paidYtd}
-                        format={formatCurrency}
-                      />
-                      <StatCard
-                        icon={ReceiptText}
-                        label="Pending Disbursements"
-                        value={pendingTotal}
-                        format={formatCurrency}
-                      />
-                      <StatCard
-                        icon={TrendingUp}
-                        label="Total Payroll Records"
-                        value={records.length}
-                      />
-                    </div>
+                    <StatCardGrid
+                      className="sm:grid-cols-3 xl:grid-cols-3"
+                      stats={[
+                        {
+                          title: `Total Paid in ${currentYear}`,
+                          value: formatCurrency(paidYtd),
+                          description: "Salary paid this year",
+                          icon: BadgeDollarSign,
+                          color: "green",
+                        },
+                        {
+                          title: "Pending Disbursements",
+                          value: formatCurrency(pendingTotal),
+                          description: "Salary awaiting payment",
+                          icon: ReceiptText,
+                          color: "yellow",
+                        },
+                        {
+                          title: "Total Payroll Records",
+                          value: records.length,
+                          description: "Recorded salary periods",
+                          icon: TrendingUp,
+                          color: "blue",
+                        },
+                      ]}
+                    />
                     <SalaryTable records={records} onMarkPaid={setSalaryToPay} />
                   </>
                 )}
@@ -317,30 +324,35 @@ export function UserDetailsPage() {
 
             {tab === "sales" && user.salesSummary && (
               <div className="space-y-4">
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                  <StatCard
-                    icon={ReceiptText}
-                    label="Total Sales Revenue"
-                    value={user.salesSummary.totalSales}
-                    format={formatCurrency}
-                  />
-                  <StatCard
-                    icon={TrendingUp}
-                    label="Total Collected"
-                    value={user.salesSummary.totalPaid}
-                    format={formatCurrency}
-                  />
-                  <StatCard
-                    icon={Target}
-                    label="Total Items Sold"
-                    value={user.salesSummary.totalItemsSold}
-                  />
-                  <StatCard
-                    icon={Trophy}
-                    label="Refunded Items"
-                    value={user.salesSummary.totalRefundItems}
-                  />
-                </div>
+                <StatCardGrid
+                  className="lg:grid-cols-4"
+                  stats={[
+                    {
+                      title: "Total Sales Revenue",
+                      value: formatCurrency(user.salesSummary.totalSales),
+                      icon: ReceiptText,
+                      color: "blue",
+                    },
+                    {
+                      title: "Total Collected",
+                      value: formatCurrency(user.salesSummary.totalPaid),
+                      icon: TrendingUp,
+                      color: "green",
+                    },
+                    {
+                      title: "Total Items Sold",
+                      value: user.salesSummary.totalItemsSold,
+                      icon: Target,
+                      color: "yellow",
+                    },
+                    {
+                      title: "Refunded Items",
+                      value: user.salesSummary.totalRefundItems,
+                      icon: Trophy,
+                      color: "red",
+                    },
+                  ]}
+                />
                 <div className="rounded-2xl border border-border/40 bg-muted/20 p-4">
                   <p className="text-xs text-muted-foreground">
                     Performance metrics reflect completed point-of-sale

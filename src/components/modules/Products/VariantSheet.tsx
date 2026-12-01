@@ -62,7 +62,7 @@ export function VariantSheet({
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const form = useForm<VariantFormInput, any, VariantFormValues>({
     resolver: zodResolver(variantSchema),
-    defaultValues: { size: "", sku: "", stockQty: 0 },
+    defaultValues: { size: "", sku: "", stockQty: undefined },
   });
 
   useEffect(() => {
@@ -76,7 +76,7 @@ export function VariantSheet({
     form.reset(
       variant
         ? { size: initialSize, sku: variant.sku, stockQty: variant.stockQty }
-        : { size: "", sku: `${skuPrefix}-`, stockQty: 0 },
+        : { size: "", sku: `${skuPrefix}-`, stockQty: undefined },
     );
   }, [open, variant, skuPrefix, form]);
 
@@ -192,10 +192,11 @@ export function VariantSheet({
                         type="number"
                         min={0}
                         className="numeric"
-                        value={field.value ?? 0}
+                        value={field.value ?? ""}
                         onChange={(e) => {
-                          const val = e.target.valueAsNumber;
-                          field.onChange(Number.isNaN(val) ? 0 : val);
+                          field.onChange(
+                            e.target.value === "" ? undefined : e.target.valueAsNumber,
+                          );
                         }}
                         onBlur={field.onBlur}
                         name={field.name}

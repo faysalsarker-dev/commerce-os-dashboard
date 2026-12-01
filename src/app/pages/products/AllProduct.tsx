@@ -7,12 +7,19 @@ import {
   FilterBar,
   PageContainer,
   PageHeader,
+  StatCardGrid,
 } from "@/components/shared/common"
 import { EntityFormDialog } from "@/components/modules/form/EntityFormDialog"
 
 import { useMemo, useState } from "react"
 import { useNavigate } from "react-router"
-import { useCreateProductMutation, useDeleteProductMutation, useGetProductsQuery } from "@/redux/features/product/product.api"
+import {
+  useCreateProductMutation,
+  useDeleteProductMutation,
+  useGetProductSummaryQuery,
+  useGetProductsQuery,
+} from "@/redux/features/product/product.api"
+import { AlertTriangle, Eye, EyeOff, Layers, Package } from "lucide-react"
 import {
   PRODUCT_FILTER_CONFIG,
   PRODUCT_PAGE_CONFIG,
@@ -21,7 +28,7 @@ import {
 } from "./product.config"
 import { productFormConfig } from "@/components/modules/Products/Product.config"
 import { productSchema } from "@/types/validations/product/product"
-import { handleAsyncMutation } from "@/utils/asyncHandler"
+import { getErrorMessage, handleAsyncMutation } from "@/utils/asyncHandler"
 
 export default function AllProduct() {
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState<boolean>(false)
@@ -65,6 +72,14 @@ export default function AllProduct() {
   }, [filter.debouncedValues.status, filter.queryParams])
 
   const { data: response, isLoading } = useGetProductsQuery(queryParams)
+  const {
+    data: summaryResponse,
+    isLoading: isSummaryLoading,
+    error: summaryError,
+  } = useGetProductSummaryQuery()
+  const summary = summaryResponse?.summary
+  const summaryValue = (value?: number) =>
+    isSummaryLoading ? "..." : value?.toLocaleString() ?? "—"
 
   return (
     <PageContainer>
@@ -72,6 +87,52 @@ export default function AllProduct() {
         title={PRODUCT_PAGE_CONFIG.title}
         description={PRODUCT_PAGE_CONFIG.description}
         onClick={() => setIsCreateDialogOpen(true)}
+      />
+
+      {summaryError && (
+        <p role="alert" className="text-sm text-destructive">
+          Product summary could not be loaded:{" "}
+          {getErrorMessage(summaryError, "Please refresh the page and try again.")}
+        </p>
+      )}
+      <StatCardGrid
+        stats={[
+          {
+            title: "Products",
+            value: summaryValue(summary?.total),
+            description: "Total product catalog",
+            icon: Package,
+            color: "blue",
+          },
+          {
+            title: "Visible",
+            value: summaryValue(summary?.visible),
+            description: "Available in the catalog",
+            icon: Eye,
+            color: "green",
+          },
+          {
+            title: "Hidden",
+            value: summaryValue(summary?.hidden),
+            description: "Not shown in the catalog",
+            icon: EyeOff,
+            color: "yellow",
+          },
+          {
+            title: "Variants",
+            value: summaryValue(summary?.variants),
+            description: "Variants across all products",
+            icon: Layers,
+            color: "red",
+          },
+          {
+            title: "Out of stock variants",
+            value: summaryValue(summary?.outOfStockVariants),
+            description: "Variants with no available stock",
+            icon: AlertTriangle,
+            color: "red",
+          },
+        ]}
       />
 
       <EntityFormDialog

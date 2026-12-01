@@ -2,6 +2,7 @@ import { baseApi } from "@/redux/baseApi"
 import type {
   Campaign,
   CampaignFilters,
+  CampaignSummaryResponse,
   CreateCampaignPayload,
   UpdateCampaignPayload,
 } from "@/types/data-types/campaign.types"
@@ -55,9 +56,19 @@ export const campaignApi = baseApi.injectEndpoints({
           : [{ type: "CAMPAIGN" as const, id: "LIST" }],
       keepUnusedDataFor: 60 * 5,
     }),
+    getCampaignSummary: builder.query<CampaignSummaryResponse, void>({
+      query: () => ({ url: `${BASE_URL}/summary`, method: "GET" }),
+      providesTags: [{ type: "CAMPAIGN", id: "REPORT" }],
+      keepUnusedDataFor: 60 * 5,
+    }),
     getCampaign: builder.query<ApiResponse<Campaign>, string>({
       query: (id) => ({ url: `${BASE_URL}/${id}`, method: "GET" }),
       providesTags: (_, __, id) => [{ type: "CAMPAIGN", id }],
+      keepUnusedDataFor: 60 * 5,
+    }),
+    getCampaignsForSelect: builder.query<ApiResponse<Campaign>, void>({
+      query: () => ({ url: `${BASE_URL}/select`, method: "GET" }),
+      providesTags: () => [{ type: "CAMPAIGN", id: "SELECT" }],
       keepUnusedDataFor: 60 * 5,
     }),
     updateCampaign: builder.mutation<
@@ -96,8 +107,11 @@ export const {
   useCreateCampaignMutation,
   useGetCampaignsQuery,
   useLazyGetCampaignsQuery,
+  useGetCampaignSummaryQuery,
+  useLazyGetCampaignSummaryQuery,
   useGetCampaignQuery,
   useLazyGetCampaignQuery,
+  useGetCampaignsForSelectQuery,
   useUpdateCampaignMutation,
   useDeleteCampaignMutation,
 } = campaignApi

@@ -1,4 +1,8 @@
-import type { ApiResponse } from "@/types/shared";
+import type {
+  ApiResponse,
+  SummaryApiResponse,
+  SummaryComparison,
+} from "@/types/shared";
 
 export type DiscountType = "PERCENTAGE" | "FIXED_AMOUNT";
 export type SaleChannel = "ONLINE" | "OFFLINE";
@@ -96,7 +100,15 @@ export interface CouponFilters {
   sortOrder?: "asc" | "desc";
 }
 
+export interface CouponSummary {
+  total: number;
+  active: number;
+  inactive: number;
+  created: SummaryComparison;
+}
+
 export type CouponResponse = ApiResponse<Coupon>;
 export type CouponsResponse = ApiResponse<Coupon[]>;
 export type ValidateCouponResponse = ApiResponse<ValidateCouponResult>;
+export type CouponSummaryResponse = SummaryApiResponse<CouponSummary>;
 

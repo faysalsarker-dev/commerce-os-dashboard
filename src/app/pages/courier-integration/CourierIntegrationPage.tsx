@@ -14,6 +14,7 @@ import {
   FilterBar,
   PageContainer,
   PageHeader,
+  StatCardGrid,
 } from "@/components/shared/common";
 import { useFilter } from "@/hooks/useFilter";
 import type {
@@ -205,36 +206,38 @@ export default function CourierIntegrationPage() {
       
       />
 
-      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <SummaryCard
-          label="Connections"
-          value={isOverviewLoading ? "..." : totalConnections}
-          detail="Courier accounts configured"
-          icon={Truck}
-          tone="blue"
-        />
-        <SummaryCard
-          label="Active"
-          value={isOverviewLoading ? "..." : activeConnections}
-          detail="Ready for new shipments"
-          icon={CheckCircle2}
-          tone="green"
-        />
-        <SummaryCard
-          label="Paused"
-          value={isOverviewLoading ? "..." : pausedConnections}
-          detail="Not used for new shipments"
-          icon={CirclePause}
-          tone="amber"
-        />
-        <SummaryCard
-          label="Default routes"
-          value={isOverviewLoading ? "..." : defaultConnections}
-          detail="Preferred account by courier"
-          icon={Star}
-          tone="violet"
-        />
-      </section>
+      <StatCardGrid
+        stats={[
+          {
+            title: "Connections",
+            value: isOverviewLoading ? "..." : totalConnections,
+            description: "Courier accounts configured",
+            icon: Truck,
+            color: "blue",
+          },
+          {
+            title: "Active",
+            value: isOverviewLoading ? "..." : activeConnections,
+            description: "Ready for new shipments",
+            icon: CheckCircle2,
+            color: "green",
+          },
+          {
+            title: "Paused",
+            value: isOverviewLoading ? "..." : pausedConnections,
+            description: "Not used for new shipments",
+            icon: CirclePause,
+            color: "yellow",
+          },
+          {
+            title: "Default routes",
+            value: isOverviewLoading ? "..." : defaultConnections,
+            description: "Preferred account by courier",
+            icon: Star,
+            color: "blue",
+          },
+        ]}
+      />
 
       <section className="space-y-3">
         <div>
@@ -320,46 +323,6 @@ export default function CourierIntegrationPage() {
         }}
       />
     </PageContainer>
-  );
-}
-
-function SummaryCard({
-  label,
-  value,
-  detail,
-  icon: Icon,
-  tone,
-}: {
-  label: string;
-  value: string | number;
-  detail: string;
-  icon: typeof Truck;
-  tone: "blue" | "green" | "amber" | "violet";
-}) {
-  const tones = {
-    blue: "bg-sky-500/10 text-sky-600 dark:text-sky-400",
-    green: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
-    amber: "bg-amber-500/10 text-amber-600 dark:text-amber-400",
-    violet: "bg-violet-500/10 text-violet-600 dark:text-violet-400",
-  };
-
-  return (
-    <Card className="rounded-2xl border border-border/60 shadow-xs">
-      <CardContent className="flex items-start justify-between gap-3 p-4 sm:p-5">
-        <div className="min-w-0">
-          <p className="text-sm font-medium text-muted-foreground">{label}</p>
-          <p className="mt-2 text-2xl font-semibold tracking-tight text-foreground">
-            {value}
-          </p>
-          <p className="mt-1 text-xs text-muted-foreground">{detail}</p>
-        </div>
-        <span
-          className={`grid size-10 shrink-0 place-items-center rounded-xl ${tones[tone]}`}
-        >
-          <Icon className="size-5" />
-        </span>
-      </CardContent>
-    </Card>
   );
 }
 
