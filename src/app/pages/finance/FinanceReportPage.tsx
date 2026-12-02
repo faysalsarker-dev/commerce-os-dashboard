@@ -23,7 +23,6 @@ import {
 import {
   PageContainer,
   PageHeader,
-  StatCardGrid,
 } from "@/components/shared/common"
 import {
   BarChartCard,
@@ -83,6 +82,7 @@ import {
   type SaleChannel,
 } from "@/types/data-types/sales/sales.types"
 import { getErrorMessage } from "@/utils/asyncHandler"
+import StatCardSection from "@/components/shared/common/StatCardSection"
 
 // ─── Color Palette ───────────────────────────────────────────────────────────
 const CHART_COLORS = [
@@ -499,7 +499,7 @@ export default function FinanceReportPage() {
 
                   {/* ── Expandable secondary KPIs ── */}
                   {showAllKpis && (
-                    <StatCardGrid
+                    <StatCardSection
                       className="lg:grid-cols-4"
                       stats={[
                         {

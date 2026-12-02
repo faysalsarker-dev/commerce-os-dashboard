@@ -1,13 +1,13 @@
 import { cn } from "@/lib/utils";
-import { StatCard } from "./StatCard";
-import type { StatCardProps } from "./StatCard";
+import { StatCard } from "../../blocks/StatCard";
+import type { StatCardProps } from "../../blocks/StatCard";
 
 export interface StatCardGridProps {
   stats: StatCardProps[];
   className?: string;
 }
 
-export function StatCardGrid({ stats, className }: StatCardGridProps) {
+export default function StatCardSection({ stats, className }: StatCardGridProps) {
   return (
     <div className={cn("grid gap-4 sm:grid-cols-2 xl:grid-cols-4", className)}>
       {stats.map((stat, index) => (

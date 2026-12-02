@@ -14,7 +14,6 @@ import {
   FilterBar,
   PageContainer,
   PageHeader,
-  StatCardGrid,
 } from "@/components/shared/common";
 import { useFilter } from "@/hooks/useFilter";
 import type {
@@ -40,6 +39,7 @@ import {
   COURIER_PAGE_CONFIG,
   createCourierTableColumns,
 } from "./courier-integration.config";
+import StatCardSection from "@/components/shared/common/StatCardSection";
 
 interface CourierFilters {
   provider: CourierProvider | "";
@@ -206,7 +206,7 @@ export default function CourierIntegrationPage() {
       
       />
 
-      <StatCardGrid
+      <StatCardSection
         stats={[
           {
             title: "Connections",

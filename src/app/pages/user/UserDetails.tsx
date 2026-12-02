@@ -12,7 +12,7 @@ import {
 import { useParams } from "react-router";
 import { toast } from "sonner";
 
-import { PageContainer, StatCardGrid } from "@/components/shared/common";
+import { PageContainer } from "@/components/shared/common";
 import PageEmptyState from "@/components/shared/common/PageEmptyState";
 import {
   TabNav,
@@ -39,6 +39,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { useUpdateSalaryRecordMutation } from "@/redux/hooks";
 import type { SalaryRecord } from "@/types/data-types/user/salary-record.type";
 import { formatMonthYear } from "@/lib/format";
+import StatCardSection from "@/components/shared/common/StatCardSection";
 
 /* ─── Animation Variants ─── */
 const container = {
@@ -290,7 +291,7 @@ export function UserDetailsPage() {
                   />
                 ) : (
                   <>
-                    <StatCardGrid
+                    <StatCardSection
                       className="sm:grid-cols-3 xl:grid-cols-3"
                       stats={[
                         {

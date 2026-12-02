@@ -1,7 +1,6 @@
 import type {
   ApiResponse,
   SummaryApiResponse,
-  SummaryComparison,
 } from "@/types/shared";
 
 export type DiscountType = "PERCENTAGE" | "FIXED_AMOUNT";
@@ -103,8 +102,14 @@ export interface CouponFilters {
 export interface CouponSummary {
   total: number;
   active: number;
-  inactive: number;
-  created: SummaryComparison;
+  redemptions: {
+    current: number;
+    previous: number;
+  };
+  discountGiven: {
+    current: number;
+    previous: number;
+  };
 }
 
 export type CouponResponse = ApiResponse<Coupon>;

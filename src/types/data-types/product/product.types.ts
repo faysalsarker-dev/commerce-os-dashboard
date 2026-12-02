@@ -1,9 +1,6 @@
 import type { Category } from "@/types/data-types/category/category.types"
 import type { Size } from "@/types/data-types/size/size.types"
-import type {
-  SummaryApiResponse,
-  SummaryComparison,
-} from "@/types/shared"
+import type { SummaryApiResponse } from "@/types/shared"
 
 // ---- Enums ----
 export type StockMovementType =
@@ -24,11 +21,12 @@ export interface Product {
 
 export interface ProductSummary {
   total: number
-  visible: number
-  hidden: number
   variants: number
   outOfStockVariants: number
-  created: SummaryComparison
+  created: {
+    current: number
+    previous: number
+  }
 }
 
 export type ProductSummaryResponse = SummaryApiResponse<ProductSummary>

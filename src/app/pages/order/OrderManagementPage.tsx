@@ -8,7 +8,6 @@ import {
   FilterBar,
   PageContainer,
   PageHeader,
-  StatCardGrid,
 } from "@/components/shared/common"
 import { Can } from "@/components/shared/permissions/Can"
 import { Button } from "@/components/ui/button"
@@ -43,6 +42,7 @@ import {
   ORDER_SORT_OPTIONS,
   ORDER_STATUSES,
 } from "./order.config"
+import StatCardSection from "@/components/shared/common/StatCardSection"
 
 type OrderSelection = Pick<OrderListItem, "id"> & {
   sale: Pick<OrderListItem["sale"], "invoiceNo">
@@ -140,7 +140,7 @@ export default function OrderManagementPage() {
         }
       />
 
-      <StatCardGrid
+      <StatCardSection
         className="xl:grid-cols-3"
         stats={[
           {

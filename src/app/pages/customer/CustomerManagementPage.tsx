@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button"
 import { DataTable } from "@/components/modules/table"
 import { CustomerFormDialog } from "@/components/modules/customer/CustomerFormDialog"
 import { getDefaultValues, useFilter } from "@/components/modules/filter"
-import { FilterBar, PageContainer, PageHeader, StatCardGrid } from "@/components/shared/common"
+import { FilterBar, PageContainer, PageHeader } from "@/components/shared/common"
 import { useCreateCustomerMutation, useGetCustomersQuery } from "@/redux/features/customer/customer.api"
 import type { CustomerFormValues } from "@/types/data-types/customer/customer.types"
 import { formatCurrency } from "@/lib/formatCurrency"
@@ -17,6 +17,7 @@ import {
   CUSTOMER_PAGE_SIZE,
   CUSTOMER_SORT_OPTIONS,
 } from "./customer.config"
+import StatCardSection from "@/components/shared/common/StatCardSection"
 
 export default function CustomerManagementPage() {
   const navigate = useNavigate()
@@ -83,7 +84,7 @@ export default function CustomerManagementPage() {
         }
       />
 
-      <StatCardGrid
+      <StatCardSection
         className="xl:grid-cols-3"
         stats={[
           {

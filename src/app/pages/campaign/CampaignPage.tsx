@@ -8,7 +8,6 @@ import {
   FilterBar,
   PageContainer,
   PageHeader,
-  StatCardGrid,
 } from "@/components/shared/common"
 import { Can } from "@/components/shared/permissions/Can"
 import { useFilter } from "@/hooks/useFilter"
@@ -28,6 +27,7 @@ import {
   CAMPAIGN_PAGE_CONFIG,
   createCampaignTableColumns,
 } from "./campaign.config"
+import StatCardSection from "@/components/shared/common/StatCardSection"
 
 export default function CampaignPage() {
   const [dialogOpen, setDialogOpen] = useState(false)
@@ -163,7 +163,7 @@ export default function CampaignPage() {
           {getErrorMessage(summaryError, "Please refresh the page and try again.")}
         </p>
       )}
-      <StatCardGrid
+      <StatCardSection
         className="xl:grid-cols-4"
         stats={[
           {

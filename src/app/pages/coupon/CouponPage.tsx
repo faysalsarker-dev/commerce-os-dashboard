@@ -5,16 +5,16 @@ import {
   FilterBar,
   PageContainer,
   PageHeader,
-  StatCardGrid,
 } from "@/components/shared/common";
 import { CouponDialog } from "@/components/modules/coupon";
-import { CalendarPlus, CheckCircle2, CircleX, Tag, TicketPercent } from "lucide-react";
+import { BadgeDollarSign, CheckCircle2, Tag, TicketPercent } from "lucide-react";
 import {
   useDeleteCouponMutation,
   useGetCouponsQuery,
   useGetCouponSummaryQuery,
 } from "@/redux/hooks";
 import { getErrorMessage, handleAsyncMutation } from "@/utils/asyncHandler";
+import { formatCurrency } from "@/lib/formatCurrency";
 import type { Coupon } from "@/types/data-types/coupon/coupon.types";
 import {
   COUPON_FILTER_CONFIG,
@@ -22,6 +22,7 @@ import {
   COUPON_SORT_OPTIONS,
   createCouponTableColumns,
 } from "./coupon.config";
+import StatCardSection from "@/components/shared/common/StatCardSection";
 
 export default function CouponPage() {
   const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -66,12 +67,10 @@ export default function CouponPage() {
 
   const coupons = response?.data ?? [];
   const summary = summaryResponse?.summary;
-  const totalRedemptions = coupons.reduce(
-    (total, coupon) => total + (coupon.usageCount || 0),
-    0
-  );
   const summaryValue = (value?: number) =>
     isSummaryLoading ? "..." : value?.toLocaleString() ?? "—";
+  const summaryCurrency = (value?: number) =>
+    isSummaryLoading ? "..." : value === undefined ? "—" : formatCurrency(value);
 
   const openCreateDialog = () => {
     setEditingCoupon(null);
@@ -109,7 +108,13 @@ export default function CouponPage() {
         onClick={openCreateDialog}
 
       />
-      <StatCardGrid
+      {Boolean(summaryError) && (
+        <p role="alert" className="text-sm text-destructive">
+          Coupon summary could not be loaded:{" "}
+          {getErrorMessage(summaryError, "Please refresh the page and try again.")}
+        </p>
+      )}
+      <StatCardSection
         stats={[
           {
             title: "Coupons",
@@ -126,30 +131,21 @@ export default function CouponPage() {
             color: "green",
           },
           {
-            title: "Inactive",
-            value: summaryValue(summary?.inactive),
-            description: "Not currently active",
-            icon: CircleX,
-            color: "yellow",
-          },
-          {
-            title: "Created",
-            value: summaryValue(summary?.created.current),
-            description: "Compared with the previous period",
-            change: summary?.created.changePercentage ?? undefined,
-            icon: CalendarPlus,
-            color: "blue",
-          },
-          {
-            title: "Redemptions on this page",
-            value: isLoading ? "..." : totalRedemptions.toLocaleString(),
-            description: "Usage across the listed coupons",
+            title: "Redemptions",
+            value: summaryValue(summary?.redemptions.current),
+            description: `Previous period: ${summaryValue(summary?.redemptions.previous)}`,
             icon: TicketPercent,
             color: "green",
           },
+          {
+            title: "Discount given",
+            value: summaryCurrency(summary?.discountGiven.current),
+            description: `Previous period: ${summaryCurrency(summary?.discountGiven.previous)}`,
+            icon: BadgeDollarSign,
+            color: "blue",
+          },
         ]}
       />
-
 
       {/* Filters */}
       <FilterBar filter={filter} filters={COUPON_FILTER_CONFIG} />

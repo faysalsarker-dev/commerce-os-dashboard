@@ -7,7 +7,6 @@ import {
   FilterBar,
   PageContainer,
   PageHeader,
-  StatCardGrid,
 } from "@/components/shared/common"
 import { EntityFormDialog } from "@/components/modules/form/EntityFormDialog"
 
@@ -19,7 +18,12 @@ import {
   useGetProductSummaryQuery,
   useGetProductsQuery,
 } from "@/redux/features/product/product.api"
-import { AlertTriangle, Eye, EyeOff, Layers, Package } from "lucide-react"
+import {
+  AlertTriangle,
+  CalendarPlus,
+  Layers,
+  Package,
+} from "lucide-react"
 import {
   PRODUCT_FILTER_CONFIG,
   PRODUCT_PAGE_CONFIG,
@@ -29,6 +33,7 @@ import {
 import { productFormConfig } from "@/components/modules/Products/Product.config"
 import { productSchema } from "@/types/validations/product/product"
 import { getErrorMessage, handleAsyncMutation } from "@/utils/asyncHandler"
+import StatCardSection from "@/components/shared/common/StatCardSection"
 
 export default function AllProduct() {
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState<boolean>(false)
@@ -89,13 +94,13 @@ export default function AllProduct() {
         onClick={() => setIsCreateDialogOpen(true)}
       />
 
-      {summaryError && (
+      {Boolean(summaryError) && (
         <p role="alert" className="text-sm text-destructive">
           Product summary could not be loaded:{" "}
-          {getErrorMessage(summaryError, "Please refresh the page and try again.")}
+          {String(getErrorMessage(summaryError, "Please refresh the page and try again."))}
         </p>
       )}
-      <StatCardGrid
+      <StatCardSection
         stats={[
           {
             title: "Products",
@@ -105,25 +110,11 @@ export default function AllProduct() {
             color: "blue",
           },
           {
-            title: "Visible",
-            value: summaryValue(summary?.visible),
-            description: "Available in the catalog",
-            icon: Eye,
-            color: "green",
-          },
-          {
-            title: "Hidden",
-            value: summaryValue(summary?.hidden),
-            description: "Not shown in the catalog",
-            icon: EyeOff,
-            color: "yellow",
-          },
-          {
             title: "Variants",
             value: summaryValue(summary?.variants),
             description: "Variants across all products",
             icon: Layers,
-            color: "red",
+            color: "blue",
           },
           {
             title: "Out of stock variants",
@@ -131,6 +122,13 @@ export default function AllProduct() {
             description: "Variants with no available stock",
             icon: AlertTriangle,
             color: "red",
+          },
+          {
+            title: "Products created",
+            value: summaryValue(summary?.created.current),
+            description: `Previous period: ${summaryValue(summary?.created.previous)}`,
+            icon: CalendarPlus,
+            color: "blue",
           },
         ]}
       />
