@@ -157,7 +157,7 @@ export default function CampaignPage() {
         }
       />
 
-      {summaryError && (
+      {Boolean(summaryError) && (
         <p role="alert" className="text-sm text-destructive">
           Campaign summary could not be loaded:{" "}
           {getErrorMessage(summaryError, "Please refresh the page and try again.")}

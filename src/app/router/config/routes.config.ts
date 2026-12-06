@@ -8,6 +8,7 @@ import CouponPage from "@/app/pages/coupon/CouponPage"
 import ProductDetailPage from "@/app/pages/products/ProductDetailPage"
 import SellCounter from "@/app/pages/sells/SellCounter"
 import SalesManagementPage from "@/app/pages/sells/SalesManagementPage"
+import SaleDetailsPage from "@/app/pages/sells/SaleDetailsPage"
 import RefundCounter from "@/app/pages/refund/RefundCounter"
 import RefundManagementPage from "@/app/pages/refund/RefundManagementPage"
 import ProfilePage from "@/app/pages/profile/ProfilePage"
@@ -24,6 +25,7 @@ import CustomerProfilePage from "@/app/pages/customer/CustomerProfilePage"
 import CourierIntegrationPage from "@/app/pages/courier-integration/CourierIntegrationPage"
 import OrderManagementPage from "@/app/pages/order/OrderManagementPage"
 import OrderCreatePage from "@/app/pages/order/OrderCreatePage"
+import OrderDetailsPage from "@/app/pages/order/OrderDetailsPage"
 import CampaignPage from "@/app/pages/campaign/CampaignPage"
 import ExchangeCounter from "@/app/pages/refund/ExchangeCounter"
 import FinanceReportPage from "@/app/pages/finance/FinanceReportPage"
@@ -71,6 +73,13 @@ export const routeGroups: RouteGroup[] = [
         isVisible: false,
       },
       {
+        path: "orders/:id",
+        name: "Order Details",
+        Component: OrderDetailsPage,
+        page: "orders",
+        isVisible: false,
+      },
+      {
         path: "customers",
         name: "Customers",
         Component: CustomerManagementPage,
@@ -90,6 +99,13 @@ export const routeGroups: RouteGroup[] = [
         Component: SalesManagementPage,
         icon: ClipboardList,
         page: "sell",
+      },
+      {
+        path: "sell/:invoiceNo",
+        name: "Sale Details",
+        Component: SaleDetailsPage,
+        page: "sell",
+        isVisible: false,
       },
       {
         path: "sell/counter",

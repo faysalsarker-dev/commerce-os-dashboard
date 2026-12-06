@@ -1,0 +1,1 @@
+export { SaleDetailsView } from "./SaleDetailsView"

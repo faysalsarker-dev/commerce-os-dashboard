@@ -1,10 +1,12 @@
 import { createColumnHelper } from "@tanstack/react-table"
 import { ArrowUpRight } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { StatusBadge } from "@/components/ui/status-badge"
 import { search, select } from "@/components/modules/filter"
 import type {
   OrderListItem,
   OrderStatus,
+  ShipmentStatus,
 } from "@/types/data-types/order/order.types"
 import {
   SALE_CHANNEL_LABELS,
@@ -109,17 +111,32 @@ export const ORDER_FILTER_CONFIG = [
 
 const column = createColumnHelper<OrderListItem>()
 
+export const SHIPMENT_STATUS_PRESENTATION: Record<
+  ShipmentStatus,
+  { label: string; variant: "success" | "danger" | "warning" | "info" }
+> = {
+  PENDING_DISPATCH: { label: "Pending dispatch", variant: "warning" },
+  DISPATCH_FAILED: { label: "Dispatch failed", variant: "danger" },
+  CREATED: { label: "Created", variant: "info" },
+  PICKED_UP: { label: "Picked up", variant: "info" },
+  IN_TRANSIT: { label: "In transit", variant: "info" },
+  DELIVERED: { label: "Delivered", variant: "success" },
+  PARTIAL_DELIVERED: { label: "Partially delivered", variant: "warning" },
+  RETURNED: { label: "Returned", variant: "warning" },
+  CANCELLED: { label: "Cancelled", variant: "danger" },
+}
+
 export function createOrderTableColumns({
-  onOpen,
+  onDetails,
 }: {
-  onOpen: (order: OrderListItem) => void
+  onDetails: (order: OrderListItem) => void
 }) {
   return [
     column.display({
       id: "order",
       header: "Order",
       cell: ({ row }) => (
-        <div className="min-w-36">
+        <div className="min-w-32">
           <p className="font-medium">{row.original.sale.invoiceNo}</p>
           <p className="text-xs text-muted-foreground">
             {formatDate(row.original.createdAt)}
@@ -131,33 +148,33 @@ export function createOrderTableColumns({
       id: "customer",
       header: "Customer",
       cell: ({ row }) => (
-        <div className="min-w-36">
-          <p className="font-medium">{row.original.customer.name}</p>
-          <p className="text-xs text-muted-foreground">
-            {row.original.customer.phone || "No phone"}
-          </p>
-        </div>
+        <p className="max-w-40 truncate font-medium">
+          {row.original.customer.name}
+        </p>
       ),
     }),
-    column.accessor((order) => order.sale.channel, {
-      id: "channel",
-      header: "Channel",
-      cell: ({ getValue }) => SALE_CHANNEL_LABELS[getValue()],
-    }),
     column.display({
-      id: "campaign",
-      header: "Campaign",
+      id: "channelCampaign",
+      header: "Channel / campaign",
       cell: ({ row }) => {
-        const campaign = row.original.sale.campaign
-        return campaign ? (
-          <div className="min-w-32">
-            <p className="font-medium">{campaign.name}</p>
-            <p className="text-xs text-muted-foreground">
-              {campaign.platform}
-            </p>
+        const { channel, campaign } = row.original.sale
+        return (
+          <div className="min-w-32 space-y-1">
+            <StatusBadge
+              value={channel}
+              text={SALE_CHANNEL_LABELS[channel]}
+              variant="info"
+              className="whitespace-nowrap"
+            />
+            {campaign ? (
+              <p
+                className="max-w-40 truncate text-xs text-muted-foreground"
+                title={`${campaign.name} · ${campaign.platform}`}
+              >
+                {campaign.name} · {campaign.platform}
+              </p>
+            ) : null}
           </div>
-        ) : (
-          <span className="text-sm text-muted-foreground">No campaign</span>
         )
       },
     }),
@@ -170,25 +187,71 @@ export function createOrderTableColumns({
         </span>
       ),
     }),
-    column.accessor((order) => order.sale.paymentStatus, {
-      id: "payment",
-      header: "Payment",
-      cell: ({ getValue }) => (
-        <span className="text-sm">{getValue().replaceAll("_", " ")}</span>
-      ),
-    }),
-    column.accessor("status", {
-      header: "Order status",
-      cell: ({ getValue }) => (
-        <span className="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary">
-          {getValue().replaceAll("_", " ")}
-        </span>
-      ),
+    column.display({
+      id: "status",
+      header: "Status",
+      cell: ({ row }) => {
+        const { status, sale } = row.original
+        return (
+          <div className="flex min-w-28 flex-wrap gap-1">
+            <StatusBadge
+              value={status}
+              text={status.replaceAll("_", " ")}
+              variant={
+                status === "COMPLETED"
+                  ? "success"
+                  : status === "CANCELLED" || status === "RETURNED"
+                    ? "danger"
+                    : "info"
+              }
+            />
+            <StatusBadge
+              value={sale.paymentStatus}
+              text={sale.paymentStatus.replaceAll("_", " ")}
+              variant={
+                sale.paymentStatus === "PAID"
+                  ? "success"
+                  : sale.paymentStatus === "UNPAID"
+                    ? "danger"
+                    : "warning"
+              }
+            />
+          </div>
+        )
+      },
     }),
     column.display({
-      id: "shipments",
-      header: "Shipments",
-      cell: ({ row }) => row.original._count.shipments,
+      id: "shipmentStatus",
+      header: "Shipment status",
+      cell: ({ row }) => {
+        const shipments = row.original.shipments ?? []
+        const { _count } = row.original
+        if (!shipments.length) {
+          return (
+            <span className="text-xs text-muted-foreground">
+              {_count.shipments > 0 ? "Status unavailable" : "No shipment"}
+            </span>
+          )
+        }
+
+        const firstShipment = shipments[0]
+        const status = SHIPMENT_STATUS_PRESENTATION[firstShipment.status]
+        return (
+          <div className="flex min-w-28 items-center gap-1.5">
+            <StatusBadge
+              value={firstShipment.status}
+              text={status.label}
+              variant={status.variant}
+              className="whitespace-nowrap"
+            />
+            {shipments.length > 1 ? (
+              <span className="text-xs text-muted-foreground">
+                +{shipments.length - 1}
+              </span>
+            ) : null}
+          </div>
+        )
+      },
     }),
     column.display({
       id: "actions",
@@ -198,7 +261,10 @@ export function createOrderTableColumns({
           variant="ghost"
           size="sm"
           className="gap-1.5 text-primary"
-          onClick={() => onOpen(row.original)}
+          onClick={(event) => {
+            event.stopPropagation()
+            onDetails(row.original)
+          }}
         >
           Details <ArrowUpRight className="size-3.5" />
         </Button>

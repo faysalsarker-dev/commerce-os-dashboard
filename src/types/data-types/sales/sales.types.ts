@@ -28,6 +28,7 @@ export interface SalesHistoryParams {
   startDate?: string
   endDate?: string
   search?: string
+  paymentStatus?: PaymentStatus
   sortBy?: string
   sortOrder?: "asc" | "desc"
 }
@@ -63,12 +64,26 @@ export interface SaleByInvoiceItem {
   discount: string | number
   subtotal: string | number
   alreadyRefundedQty?: number
+  variant?: {
+    size?: { size: string } | null
+    productColor?: {
+      colorName: string
+      colorHex: string | null
+    } | null
+  } | null
+}
+
+export interface SaleByInvoicePayment extends PaymentEntry {
+  id?: string
+  paidAt?: string
+  notes?: string | null
 }
 
 export interface SaleByInvoice {
   id: string
   invoiceNo: string
   customerId: string | null
+  channel?: SaleChannel
   status: SaleStatus
   subtotal: number | string
   discount: number | string
@@ -76,11 +91,30 @@ export interface SaleByInvoice {
   total: string | number
   paidAmount: string | number
   dueAmount: string | number
+  dueDate?: string | null
   paymentStatus: PaymentStatus
+  refundedAmount?: number | string
+  shippingAddress?: string | null
+  notes?: string | null
   createdAt: string
+  updatedAt?: string
   items: SaleByInvoiceItem[]
-  payments?: PaymentEntry[]
-  customer?: { name: string; phone: string | null } | null
+  payments?: SaleByInvoicePayment[]
+  customer?: {
+    id?: string
+    name: string
+    phone: string | null
+    isMember?: boolean
+    totalOrders?: number
+    totalSpent?: number | string
+    totalDue?: number | string
+  } | null
+  soldBy?: { name: string; email?: string } | null
+  utmSource?: string | null
+  utmMedium?: string | null
+  utmCampaign?: string | null
+  utmContent?: string | null
+  utmTerm?: string | null
 }
 
 // ---- Payment method must match your Prisma enum exactly — no free-form string escape hatch ----

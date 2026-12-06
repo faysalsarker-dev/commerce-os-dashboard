@@ -85,6 +85,7 @@ export interface OrderListItem {
   updatedAt: string;
   customer: OrderCustomer;
   sale: OrderSaleSummary;
+  shipments?: Pick<OrderShipment, "status">[] | null;
   _count: { shipments: number };
 }
 

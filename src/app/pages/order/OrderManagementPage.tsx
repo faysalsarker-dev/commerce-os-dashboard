@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react"
 import type { ColumnDef } from "@tanstack/react-table"
-import { Link } from "react-router"
+import { Link, useNavigate } from "react-router"
 import { ClipboardList, PackageCheck, Plus, ShoppingBag } from "lucide-react"
 import { DataTable } from "@/components/modules/table"
 import { getDefaultValues, useFilter } from "@/components/modules/filter"
@@ -49,6 +49,7 @@ type OrderSelection = Pick<OrderListItem, "id"> & {
 }
 
 export default function OrderManagementPage() {
+  const navigate = useNavigate()
   const [selectedOrder, setSelectedOrder] = useState<OrderSelection | null>(
     null
   )
@@ -112,11 +113,11 @@ export default function OrderManagementPage() {
   )
   const columns = useMemo(
     () =>
-      createOrderTableColumns({ onOpen: setSelectedOrder }) as unknown as ColumnDef<
-        OrderListItem,
-        unknown
-      >[],
-    []
+      createOrderTableColumns({
+        onDetails: (order) =>
+          navigate(`/app/orders/${encodeURIComponent(order.id)}`),
+      }) as unknown as ColumnDef<OrderListItem, unknown>[],
+    [navigate]
   )
 
   return (
@@ -124,11 +125,12 @@ export default function OrderManagementPage() {
       <PageHeader
         title={ORDER_PAGE_CONFIG.title}
         description={ORDER_PAGE_CONFIG.description}
+        
         noAction
         actions={
           <Can I="create" a="orders">
             <Button
-              asChild
+              
               className="h-10 gap-2 rounded-xl"
             >
               <Link to="/app/orders/create">
@@ -196,6 +198,7 @@ export default function OrderManagementPage() {
           data={orders}
           isLoading={isLoading || isFetching}
           getRowId={(order) => order.id}
+          onRowClick={setSelectedOrder}
           pagination={filter.tableState}
           onPaginationChange={filter.onTableStateChange}
           meta={response?.meta}
