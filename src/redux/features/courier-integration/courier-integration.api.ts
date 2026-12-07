@@ -3,6 +3,7 @@ import type {
   CourierAccount,
   CourierAccountListQuery,
   CourierAccountListResponse,
+  CourierAccountSummaryResponse,
   CreateCourierAccountPayload,
   CreatedCourierAccount,
   TestCourierConnectionPayload,
@@ -35,7 +36,10 @@ export const courierIntegrationApi = baseApi.injectEndpoints({
         method: "POST",
         data,
       }),
-      invalidatesTags: [{ type: "COURIER_ACCOUNT", id: "LIST" }],
+      invalidatesTags: [
+        { type: "COURIER_ACCOUNT", id: "LIST" },
+        { type: "COURIER_ACCOUNT", id: "SUMMARY" },
+      ],
     }),
 
     getCourierAccounts: builder.query<
@@ -68,6 +72,17 @@ export const courierIntegrationApi = baseApi.injectEndpoints({
       providesTags: (_, __, id) => [{ type: "COURIER_ACCOUNT", id }],
       keepUnusedDataFor: 60 * 5,
     }),
+    getCourierAccountSummary: builder.query<
+      CourierAccountSummaryResponse,
+      void
+    >({
+      query: () => ({
+        url: `${BASE_URL}/summary`,
+        method: "GET",
+      }),
+      providesTags: () => [{ type: "COURIER_ACCOUNT", id: "SUMMARY" }],
+      keepUnusedDataFor: 60 * 5,
+    }),
 
     updateCourierAccount: builder.mutation<
       ApiResponse<CourierAccount>,
@@ -81,6 +96,7 @@ export const courierIntegrationApi = baseApi.injectEndpoints({
       invalidatesTags: (_, __, { id }) => [
         { type: "COURIER_ACCOUNT", id },
         { type: "COURIER_ACCOUNT", id: "LIST" },
+        { type: "COURIER_ACCOUNT", id: "SUMMARY" },
       ],
     }),
 
@@ -95,6 +111,7 @@ export const courierIntegrationApi = baseApi.injectEndpoints({
       invalidatesTags: (_, __, id) => [
         { type: "COURIER_ACCOUNT", id },
         { type: "COURIER_ACCOUNT", id: "LIST" },
+        { type: "COURIER_ACCOUNT", id: "SUMMARY" },
       ],
     }),
 
@@ -117,6 +134,7 @@ export const {
   useTestCourierConnectionMutation,
   useCreateCourierAccountMutation,
   useGetCourierAccountsQuery,
+  useGetCourierAccountSummaryQuery,
   useLazyGetCourierAccountsQuery,
   useGetCourierAccountQuery,
   useLazyGetCourierAccountQuery,

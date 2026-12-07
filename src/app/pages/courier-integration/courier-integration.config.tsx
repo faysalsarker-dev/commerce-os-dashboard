@@ -1,11 +1,12 @@
-import { Badge } from "@/components/ui";
 import { select } from "@/components/modules/filter";
 import {
   action,
   column,
   createColumns,
 } from "@/components/modules/table/column-builder";
+import { StatusBadge } from "@/components/ui/status-badge";
 import type { CourierAccount } from "@/types/data-types/courier-integration/courier-integration.types";
+import { courier } from "@/utils/icons";
 import {
   KeyRound,
   Pause,
@@ -64,51 +65,69 @@ export function createCourierTableColumns({
       column("label", {
         label: "Account",
         render: (account) => (
-          <div className="flex flex-col gap-0.5">
-            <span className="font-medium">{account.label}</span>
-            <span className="text-xs text-muted-foreground">
-              {account.maskedHint}
+          <div className="flex items-center gap-3">
+            <span className="relative inline-block h-6 w-20 shrink-0 overflow-hidden">
+              <img
+                src={courier[account.provider]}
+                alt=""
+                className={
+                  account.provider === "STEADFAST"
+                    ? "absolute left-1/2 top-1/2 size-20 max-w-none -translate-x-1/2 -translate-y-1/2 object-contain"
+                    : "absolute left-1/2 top-1/2 h-6 w-auto -translate-x-1/2 -translate-y-1/2 object-contain"
+                }
+              />
             </span>
+            <div className="flex min-w-0 flex-col gap-0.5">
+              <span className="font-medium">{account.label}</span>
+              <span className="text-xs text-muted-foreground">
+                {account.maskedHint}
+              </span>
+            </div>
           </div>
         ),
       }),
       column("provider", {
         label: "Provider",
         render: (account) => (
-          <Badge variant="outline">
+          <span>
             {account.provider === "PATHAO" ? "Pathao" : "Steadfast"}
-          </Badge>
+          </span>
         ),
       }),
       column("isDefault", {
-        label: "Default",
+        label: "",
+        width: 40,
+        align: "center",
         render: (account) => (
-          <span className="text-sm text-muted-foreground">
-            {account.isDefault ? "Default" : "-"}
-          </span>
+          account.isDefault ? (
+            <span
+              role="img"
+              aria-label="Default courier account"
+              title="Default courier account"
+            >
+              <Star className="size-4 fill-amber-400 text-amber-500" />
+            </span>
+          ) : null
         ),
       }),
       column("isActive", {
         label: "Status",
         render: (account) => (
-          <Badge
-            variant={account.isActive ? "secondary" : "outline"}
-            className={
-              account.isActive
-                ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
-                : "text-muted-foreground"
-            }
-          >
-            {account.isActive ? "Active" : "Paused"}
-          </Badge>
+          <StatusBadge
+            value={account.isActive}
+            text={account.isActive ? "Active" : "Paused"}
+            variant={account.isActive ? "success" : "warning"}
+          />
         ),
       }),
       column("hasWebhookSecret", {
         label: "Webhook",
         render: (account) => (
-          <span className="text-sm text-muted-foreground">
-            {account.hasWebhookSecret ? "Configured" : "Not configured"}
-          </span>
+          <StatusBadge
+            value={account.hasWebhookSecret}
+            text={account.hasWebhookSecret ? "Configured" : "Not configured"}
+            variant={account.hasWebhookSecret ? "success" : "secondary"}
+          />
         ),
       }),
       column.date("createdAt", { label: "Connected" }),

@@ -83,7 +83,134 @@ export function SaleDetailsView({ invoiceNo }: { invoiceNo: string }) {
     )
   }
 
-  return <SaleInvoice detail={detail} />
+  return (
+    <>
+      <SaleInvoice detail={detail} />
+      <SalePrintReceipt detail={detail} />
+    </>
+  )
+}
+
+function SalePrintReceipt({ detail }: { detail: SaleByInvoice }) {
+  const customerName =
+    detail.customer?.name ??
+    (detail.customerId ? "Customer details unavailable" : "Walk-in customer")
+
+  return (
+    <article
+      id="sale-print-receipt"
+      aria-label={`Printable invoice ${detail.invoiceNo}`}
+      className="hidden"
+    >
+      <header className="border-b-2 border-dashed border-black pb-4 text-center">
+        <p className="text-xl font-bold tracking-widest">COMMERZOS</p>
+        <p className="mt-1 text-xs uppercase tracking-[0.2em]">Sales receipt</p>
+      </header>
+
+      <section className="grid grid-cols-2 gap-3 border-b border-dashed border-black py-4 text-sm">
+        <div>
+          <p className="text-xs uppercase">Invoice no.</p>
+          <p className="font-semibold">{detail.invoiceNo}</p>
+        </div>
+        <div className="text-right">
+          <p className="text-xs uppercase">Date</p>
+          <p>{formatDateTime(detail.createdAt)}</p>
+        </div>
+        <div>
+          <p className="text-xs uppercase">Customer</p>
+          <p className="font-semibold">{customerName}</p>
+        </div>
+        <div className="text-right">
+          <p className="text-xs uppercase">Phone</p>
+          <p>{detail.customer?.phone ?? "—"}</p>
+        </div>
+      </section>
+
+      <table className="w-full border-b border-dashed border-black text-left text-sm">
+        <thead>
+          <tr className="border-b border-black">
+            <th className="py-2 pr-2">Product</th>
+            <th className="px-1 py-2 text-right">Qty</th>
+            <th className="px-1 py-2 text-right">Price</th>
+            <th className="py-2 pl-1 text-right">Amount</th>
+          </tr>
+        </thead>
+        <tbody>
+          {detail.items.map((item) => (
+            <tr key={item.id} className="align-top">
+              <td className="py-2 pr-2">
+                <p className="font-medium">{item.productName}</p>
+                <p className="text-xs">SKU: {item.sku}</p>
+              </td>
+              <td className="px-1 py-2 text-right">{item.quantity}</td>
+              <td className="px-1 py-2 text-right">
+                {formatAmount(item.unitPrice)}
+              </td>
+              <td className="py-2 pl-1 text-right font-medium">
+                {formatAmount(item.subtotal)}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      <section className="space-y-2 py-4 text-sm">
+        <ReceiptAmountRow label="Subtotal" value={formatAmount(detail.subtotal)} />
+        {Number(detail.discount) > 0 ? (
+          <ReceiptAmountRow
+            label="Discount"
+            value={`−${formatAmount(detail.discount)}`}
+          />
+        ) : null}
+        {Number(detail.shippingFee) > 0 ? (
+          <ReceiptAmountRow
+            label="Shipping"
+            value={formatAmount(detail.shippingFee)}
+          />
+        ) : null}
+        <ReceiptAmountRow
+          label="Grand total"
+          value={formatAmount(detail.total)}
+          emphasized
+        />
+        <ReceiptAmountRow label="Paid" value={formatAmount(detail.paidAmount)} />
+        {Number(detail.dueAmount) > 0 ? (
+          <ReceiptAmountRow
+            label="Balance due"
+            value={formatAmount(detail.dueAmount)}
+          />
+        ) : null}
+      </section>
+
+      <footer className="border-t-2 border-dashed border-black pt-4 text-center text-xs">
+        <p className="font-semibold">Thank you for shopping with us!</p>
+        {detail.soldBy?.name ? (
+          <p className="mt-1">Served by {detail.soldBy.name}</p>
+        ) : null}
+      </footer>
+    </article>
+  )
+}
+
+function ReceiptAmountRow({
+  label,
+  value,
+  emphasized = false,
+}: {
+  label: string
+  value: string
+  emphasized?: boolean
+}) {
+  return (
+    <div
+      className={`flex justify-between gap-4 ${
+        emphasized ? "border-t border-black pt-2 text-base font-bold" : ""
+      }`}
+    >
+      <span>{label}</span>
+      <span className="tabular-nums">{value}</span>
+    </div>
+  )
 }
 
 function SaleInvoice({ detail }: { detail: SaleByInvoice }) {
@@ -186,7 +313,7 @@ function SaleInvoice({ detail }: { detail: SaleByInvoice }) {
 
           <div className="overflow-hidden rounded-xl border border-border/70">
             <div className="overflow-x-auto">
-              <Table className="min-w-[720px]">
+              <Table className="min-w-180">
                 <TableHeader>
                   <TableRow className="bg-muted/40 hover:bg-muted/40">
                     <TableHead className="w-[40%]">Product</TableHead>
@@ -441,7 +568,7 @@ function CustomerMetric({ label, value }: { label: string; value: string }) {
   return (
     <div className="min-w-0 space-y-1">
       <dt className="text-[11px] text-muted-foreground">{label}</dt>
-      <dd className="break-words text-sm font-semibold tabular-nums">
+      <dd className="wrap-break-word text-sm font-semibold tabular-nums">
         {value}
       </dd>
     </div>
@@ -452,7 +579,7 @@ function DetailValue({ label, value }: { label: string; value: string }) {
   return (
     <div className="min-w-0 space-y-1">
       <dt className="text-[11px] text-muted-foreground">{label}</dt>
-      <dd className="break-words text-sm font-medium">{value}</dd>
+      <dd className="wrap-break-word text-sm font-medium">{value}</dd>
     </div>
   )
 }
@@ -469,7 +596,7 @@ function AdditionalInfo({
       <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
         {label}
       </h3>
-      <div className="whitespace-pre-wrap break-words text-sm">{children}</div>
+      <div className="whitespace-pre-wrap wrap-break-word text-sm">{children}</div>
     </div>
   )
 }

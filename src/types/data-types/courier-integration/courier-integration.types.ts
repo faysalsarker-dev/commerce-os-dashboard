@@ -1,4 +1,16 @@
+import type { SummaryApiResponse } from "@/types/shared"
+
 export type CourierProvider = "PATHAO" | "STEADFAST";
+
+export interface CourierAccountSummary {
+  totalConnections: number
+  activeConnections: number
+  pausedConnections: number
+  defaultConnections: number
+}
+
+export type CourierAccountSummaryResponse =
+  SummaryApiResponse<CourierAccountSummary>
 
 export interface PathaoCredentials {
   clientId: string;

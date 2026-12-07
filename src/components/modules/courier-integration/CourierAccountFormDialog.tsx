@@ -8,14 +8,12 @@ import type {
   PathaoConfig,
   PathaoCredentials,
   SteadfastCredentials,
-  TestCourierConnectionPayload,
   UpdateCourierAccountPayload,
 } from "@/types/data-types/courier-integration/courier-integration.types";
 import type { CourierAccountFormValues } from "@/types/validations/courier-integration/courier-integration.validation";
 import { courierAccountFormSchema } from "@/types/validations/courier-integration/courier-integration.validation";
 import {
   useCreateCourierAccountMutation,
-  useTestCourierConnectionMutation,
   useUpdateCourierAccountMutation,
 } from "@/redux/hooks";
 
@@ -25,12 +23,6 @@ interface CourierAccountFormDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSecretGenerated: (secret: string) => void;
-}
-
-function isPathaoConfig(
-  config: CourierAccount["config"],
-): config is PathaoConfig {
-  return Boolean(config && "storeId" in config);
 }
 
 function getPathaoCredentials(
@@ -62,12 +54,8 @@ export function CourierAccountFormDialog({
 }: CourierAccountFormDialogProps) {
   const [createCourierAccount] = useCreateCourierAccountMutation();
   const [updateCourierAccount] = useUpdateCourierAccountMutation();
-  const [testCourierConnection] = useTestCourierConnectionMutation();
 
   const defaultValues = useMemo<CourierAccountFormValues>(() => {
-    const config =
-      account && isPathaoConfig(account.config) ? account.config : undefined;
-
     return {
       provider: account?.provider ?? initialProvider,
       label: account?.label ?? "",
@@ -77,11 +65,9 @@ export function CourierAccountFormDialog({
       password: "",
       apiKey: "",
       secretKey: "",
-      storeId: config?.storeId ?? 1,
-      sandbox: config?.sandbox ?? true,
+      storeId: undefined,
+      sandbox: true,
       webhookSecret: "",
-      clearWebhookSecret: false,
-      hasWebhookSecret: account?.hasWebhookSecret ?? false,
       isDefault: account?.isDefault ?? false,
     };
   }, [account, initialProvider]);
@@ -101,54 +87,6 @@ export function CourierAccountFormDialog({
         label: values.label.trim(),
         isDefault: values.isDefault,
       };
-
-      if (account.provider === "PATHAO") {
-        const credentials = getPathaoCredentials(values);
-        const credentialsChanged = Object.values(credentials).some(Boolean);
-        const config: PathaoConfig = {
-          storeId: values.storeId ?? 0,
-          sandbox: values.sandbox,
-        };
-
-        if (credentialsChanged) {
-          const testPayload: TestCourierConnectionPayload = {
-            provider: "PATHAO",
-            credentials,
-            config,
-          };
-          await testCourierConnection(testPayload).unwrap();
-          data.credentials = credentials;
-        }
-
-        const currentConfig = isPathaoConfig(account.config)
-          ? account.config
-          : null;
-        if (
-          !currentConfig ||
-          currentConfig.storeId !== config.storeId ||
-          currentConfig.sandbox !== config.sandbox
-        ) {
-          data.config = config;
-        }
-      } else {
-        const credentials = getSteadfastCredentials(values);
-        const credentialsChanged = Object.values(credentials).some(Boolean);
-        if (credentialsChanged) {
-          const testPayload: TestCourierConnectionPayload = {
-            provider: "STEADFAST",
-            credentials,
-          };
-          await testCourierConnection(testPayload).unwrap();
-          data.credentials = credentials;
-        }
-
-        if (values.clearWebhookSecret) {
-          data.webhookSecret = null;
-        } else if (values.webhookSecret?.trim()) {
-          data.webhookSecret = values.webhookSecret.trim();
-        }
-      }
-
       return updateCourierAccount({ id: account.id, data }).unwrap();
     }
 
@@ -192,7 +130,11 @@ export function CourierAccountFormDialog({
       open={open}
       onOpenChange={onOpenChange}
       title={account ? "Edit courier account" : "Connect courier account"}
-      description="New credentials are tested before saving. Saved credentials are never displayed."
+      description={
+        account
+          ? "Update the account name and default setting."
+          : "Enter the provider credentials to connect a courier account."
+      }
       schema={schema}
       config={formConfig}
       defaultValues={defaultValues}

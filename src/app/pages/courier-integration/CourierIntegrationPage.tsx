@@ -2,12 +2,11 @@ import { useMemo, useState } from "react";
 import {
   CheckCircle2,
   CirclePause,
-  Plus,
+  TriangleAlert,
   Star,
   Truck,
   Webhook,
 } from "lucide-react";
-import { Button, Card, CardContent } from "@/components/ui";
 import { DataTable } from "@/components/modules/table";
 import { getDefaultValues } from "@/components/modules/filter";
 import {
@@ -24,6 +23,7 @@ import type {
 import {
   useDeleteCourierAccountMutation,
   useGetCourierAccountsQuery,
+  useGetCourierAccountSummaryQuery,
   useRegenerateCourierWebhookSecretMutation,
   useUpdateCourierAccountMutation,
 } from "@/redux/hooks";
@@ -40,6 +40,7 @@ import {
   createCourierTableColumns,
 } from "./courier-integration.config";
 import StatCardSection from "@/components/shared/common/StatCardSection";
+import ProviderCard from "@/components/modules/courier-integration/ProviderCard";
 
 interface CourierFilters {
   provider: CourierProvider | "";
@@ -81,23 +82,13 @@ export default function CourierIntegrationPage() {
     isFetching,
     isError,
   } = useGetCourierAccountsQuery(queryParams);
+
   const {
     data: overviewResponse,
     isLoading: isOverviewLoading,
     isError: isOverviewError,
-  } = useGetCourierAccountsQuery({ page: 1, limit: 100 });
-  const overviewAccounts = overviewResponse?.data ?? [];
-  const totalConnections = overviewResponse?.meta.total ?? 0;
-  const activeConnections = overviewAccounts.filter(
-    (account) => account.isActive,
-  ).length;
-  const pausedConnections = Math.max(
-    0,
-    totalConnections - activeConnections,
-  );
-  const defaultConnections = overviewAccounts.filter(
-    (account) => account.isDefault,
-  ).length;
+  } = useGetCourierAccountSummaryQuery();
+  const overview = overviewResponse?.summary;
   const [deleteCourierAccount] = useDeleteCourierAccountMutation();
   const [updateCourierAccount] = useUpdateCourierAccountMutation();
   const [regenerateWebhookSecret] =
@@ -206,32 +197,58 @@ export default function CourierIntegrationPage() {
       
       />
 
+      {!isOverviewLoading &&
+        !isOverviewError &&
+        overview?.defaultConnections === 0 && (
+          <div
+            role="status"
+            className="flex items-start gap-3 rounded-xl border border-warning/40 bg-warning/10 p-4 text-sm text-warning-foreground"
+          >
+            <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+            <p>
+              <span className="font-semibold">
+                No default courier account is set.
+              </span>{" "}
+              Open an account’s actions menu and choose “Set as default” before
+              creating shipments.
+            </p>
+          </div>
+        )}
+
       <StatCardSection
         stats={[
           {
             title: "Connections",
-            value: isOverviewLoading ? "..." : totalConnections,
+            value: isOverviewLoading
+              ? "..."
+              : overview?.totalConnections ?? "—",
             description: "Courier accounts configured",
             icon: Truck,
             color: "blue",
           },
           {
             title: "Active",
-            value: isOverviewLoading ? "..." : activeConnections,
+            value: isOverviewLoading
+              ? "..."
+              : overview?.activeConnections ?? "—",
             description: "Ready for new shipments",
             icon: CheckCircle2,
             color: "green",
           },
           {
             title: "Paused",
-            value: isOverviewLoading ? "..." : pausedConnections,
+            value: isOverviewLoading
+              ? "..."
+              : overview?.pausedConnections ?? "—",
             description: "Not used for new shipments",
             icon: CirclePause,
             color: "yellow",
           },
           {
             title: "Default routes",
-            value: isOverviewLoading ? "..." : defaultConnections,
+            value: isOverviewLoading
+              ? "..."
+              : overview?.defaultConnections ?? "—",
             description: "Preferred account by courier",
             icon: Star,
             color: "blue",
@@ -253,22 +270,12 @@ export default function CourierIntegrationPage() {
             name="Pathao"
             description="Manage Pathao credentials, sandbox settings, and webhook secrets."
             icon={Truck}
-            count={isOverviewLoading
-              ? "..."
-              : overviewAccounts.filter(
-                  (account) => account.provider === "PATHAO",
-                ).length}
             onConnect={() => openCreateDialog("PATHAO")}
           />
           <ProviderCard
             name="Steadfast"
             description="Connect your merchant API and webhook configuration."
             icon={Webhook}
-            count={isOverviewLoading
-              ? "..."
-              : overviewAccounts.filter(
-                  (account) => account.provider === "STEADFAST",
-                ).length}
             onConnect={() => openCreateDialog("STEADFAST")}
           />
         </div>
@@ -323,49 +330,5 @@ export default function CourierIntegrationPage() {
         }}
       />
     </PageContainer>
-  );
-}
-
-function ProviderCard({
-  name,
-  description,
-  icon: Icon,
-  count,
-  onConnect,
-}: {
-  name: string;
-  description: string;
-  icon: typeof Truck;
-  count: number | string;
-  onConnect: () => void;
-}) {
-  return (
-    <Card className="rounded-2xl border border-border/60 shadow-xs">
-      <CardContent className="flex items-center justify-between gap-4 p-4 sm:p-5">
-        <div className="flex min-w-0 items-center gap-3">
-          <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
-            <Icon className="size-5" />
-          </span>
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="font-semibold">{name}</p>
-              <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
-                {count} connected
-              </span>
-            </div>
-            <p className="mt-1 text-sm text-muted-foreground">{description}</p>
-          </div>
-        </div>
-        <Button
-          type="button"
-          variant="outline"
-          className="shrink-0 gap-2"
-          onClick={onConnect}
-        >
-          <Plus className="size-4" />
-          Connect
-        </Button>
-      </CardContent>
-    </Card>
   );
 }

@@ -1,4 +1,4 @@
-import { ArrowLeft } from "lucide-react"
+import { ArrowLeft, Printer } from "lucide-react"
 import { Link, useParams } from "react-router"
 import { SaleDetailsView } from "@/components/modules/sell"
 import { Button } from "@/components/ui/button"
@@ -6,6 +6,7 @@ import { PageContainer, PageHeader } from "@/components/shared/common"
 
 export default function SaleDetailsPage() {
   const { invoiceNo } = useParams<{ invoiceNo: string }>()
+
 
   return (
     <PageContainer className="mx-auto max-w-7xl">
@@ -15,12 +16,24 @@ export default function SaleDetailsPage() {
           invoiceNo ? `Invoice ${invoiceNo}` : "Review sale information."
         }
         actions={
-          <Button variant="outline">
+          <div className="flex flex-wrap items-center gap-2">
+            {invoiceNo ? (
+              <Button
+                variant="outline"
+                type="button"
+                onClick={() => window.print()}
+              >
+                <Printer />
+                Print invoice
+              </Button>
+            ) : null}
             <Link to="/app/sell">
-              <ArrowLeft />
-              Back to sales
+              <Button variant="outline">
+                <ArrowLeft />
+                Back to sales
+              </Button>
             </Link>
-          </Button>
+          </div>
         }
       />
       {invoiceNo ? (

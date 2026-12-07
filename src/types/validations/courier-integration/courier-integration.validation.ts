@@ -12,8 +12,6 @@ const courierAccountFormFields = z.object({
   storeId: z.coerce.number().optional(),
   sandbox: z.boolean(),
   webhookSecret: z.string().optional(),
-  clearWebhookSecret: z.boolean(),
-  hasWebhookSecret: z.boolean(),
   isDefault: z.boolean(),
 });
 
@@ -37,9 +35,10 @@ export const courierAccountFormSchema = (isEditing: boolean) =>
 
     if (values.provider === "PATHAO") {
       if (
-        !Number.isInteger(values.storeId) ||
-        !values.storeId ||
-        values.storeId < 1
+        !isEditing &&
+        (!Number.isInteger(values.storeId) ||
+          !values.storeId ||
+          values.storeId < 1)
       ) {
         context.addIssue({
           code: "custom",

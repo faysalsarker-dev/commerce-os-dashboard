@@ -5,6 +5,34 @@
 
 @custom-variant dark (&:is(.dark *));
 
+@media print {
+  body * {
+    visibility: hidden !important;
+  }
+
+  #sale-print-receipt,
+  #sale-print-receipt * {
+    visibility: visible !important;
+  }
+
+  #sale-print-receipt {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    display: block !important;
+    width: 100%;
+    max-width: 480px;
+    margin: 0 auto;
+    padding: 0;
+    border: 0;
+    color: #000;
+    background: #fff;
+    box-shadow: none;
+    font-family: Arial, sans-serif;
+  }
+}
+
 @theme inline {
     --font-heading: var(--font-sans);
     --font-sans: 'Inter Variable', sans-serif;
