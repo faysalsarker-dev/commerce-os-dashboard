@@ -219,41 +219,35 @@ export default function CourierIntegrationPage() {
         stats={[
           {
             title: "Connections",
-            value: isOverviewLoading
-              ? "..."
-              : overview?.totalConnections ?? "—",
+            value: 
+              overview?.totalConnections ?? 0,
             description: "Courier accounts configured",
             icon: Truck,
             color: "blue",
           },
           {
             title: "Active",
-            value: isOverviewLoading
-              ? "..."
-              : overview?.activeConnections ?? "—",
+            value: overview?.activeConnections ?? 0,
             description: "Ready for new shipments",
             icon: CheckCircle2,
             color: "green",
           },
           {
             title: "Paused",
-            value: isOverviewLoading
-              ? "..."
-              : overview?.pausedConnections ?? "—",
+            value:overview?.pausedConnections ?? 0,
             description: "Not used for new shipments",
             icon: CirclePause,
             color: "yellow",
           },
           {
             title: "Default routes",
-            value: isOverviewLoading
-              ? "..."
-              : overview?.defaultConnections ?? "—",
+            value: overview?.defaultConnections ?? 0,
             description: "Preferred account by courier",
             icon: Star,
             color: "blue",
           },
         ]}
+        isLoading={isOverviewLoading}
       />
 
       <section className="space-y-3">
