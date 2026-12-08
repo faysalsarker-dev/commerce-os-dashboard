@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { AlertTriangle, ChevronDown, Minus, Plus, Tag, Trash2, X } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Badge } from "@/components/ui/badge";
@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { formatCurrency } from "@/lib/formatCurrency";
+import { usePermission } from "@/lib/permissions/usePermission";
 import { cn } from "@/lib/utils";
 import type { CartLine } from "./types";
 
@@ -22,6 +23,8 @@ export function ProductListItem({
   onDiscountChange,
   onRemove,
 }: ProductListItemProps) {
+  const { can } = usePermission();
+  const canGiveSeparateDiscount = can("edit", "sell");
   const subtotal = line.sellingPrice * line.quantity;
   const discountAmount = line.discount ?? 0;
   const finalTotal = Math.max(0, subtotal - discountAmount);
@@ -43,8 +46,23 @@ export function ProductListItem({
         : ""
   );
 
-  // Sync inputs when subtotal, discount, or discountPercent changes
-  useEffect(() => {
+  const [syncedDiscountInputs, setSyncedDiscountInputs] = useState({
+    subtotal,
+    discount: line.discount,
+    discountPercent: line.discountPercent,
+  });
+
+  // Reconcile derived input state when its source props change.
+  if (
+    syncedDiscountInputs.subtotal !== subtotal ||
+    syncedDiscountInputs.discount !== line.discount ||
+    syncedDiscountInputs.discountPercent !== line.discountPercent
+  ) {
+    setSyncedDiscountInputs({
+      subtotal,
+      discount: line.discount,
+      discountPercent: line.discountPercent,
+    });
     if (line.discountPercent !== undefined && line.discountPercent > 0) {
       const calcAmt =
         Math.round(((subtotal * line.discountPercent) / 100) * 100) / 100;
@@ -61,9 +79,10 @@ export function ProductListItem({
       setAmountStr("");
       setPercentStr("");
     }
-  }, [subtotal, line.discount, line.discountPercent]);
+  }
 
   const handleAmountChange = (raw: string) => {
+    if (!canGiveSeparateDiscount) return;
     setAmountStr(raw);
     if (!raw.trim()) {
       setPercentStr("");
@@ -84,6 +103,7 @@ export function ProductListItem({
   };
 
   const handlePercentChange = (raw: string) => {
+    if (!canGiveSeparateDiscount) return;
     setPercentStr(raw);
     if (!raw.trim()) {
       setAmountStr("");
@@ -99,6 +119,7 @@ export function ProductListItem({
   };
 
   const handleClear = () => {
+    if (!canGiveSeparateDiscount) return;
     setAmountStr("");
     setPercentStr("");
     onDiscountChange(line.id, 0, 0);
@@ -113,42 +134,47 @@ export function ProductListItem({
       transition={{ duration: 0.18 }}
       className="border-b border-border last:border-b-0 overflow-hidden"
     >
-      <div className="flex items-center gap-2 sm:gap-3 px-3 sm:px-4 py-3 min-w-0">
-        {line.thumbnailUrl ? (
-          <img
-            src={line.thumbnailUrl}
-            alt={line.productName}
-            className="size-10 shrink-0 rounded-md border border-border object-cover"
-          />
-        ) : (
-          <div className="size-10 shrink-0 rounded-md border border-border bg-muted" />
-        )}
+      <div className="flex min-w-0 flex-col gap-3 px-3 py-3 sm:px-4">
+        <div className="flex min-w-0 flex-1 items-start gap-3">
+          {line.thumbnailUrl ? (
+            <img
+              src={line.thumbnailUrl}
+              alt={line.productName}
+              className="size-10 shrink-0 rounded-md border border-border object-cover"
+            />
+          ) : (
+            <div className="size-10 shrink-0 rounded-md border border-border bg-muted" />
+          )}
 
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5">
-            <p className="truncate text-sm font-medium text-foreground">{line.productName}</p>
-            {line.isOverridden && (
-              <Badge variant="outline" className="h-4 shrink-0 px-1 text-[9px]">
-                Custom
-              </Badge>
-            )}
+          <div className="min-w-0 flex-1">
+            <div className="flex items-start gap-1.5">
+              <p className="min-w-0 flex-1 wrap-break-word text-sm font-medium text-foreground">
+                {line.productName}
+              </p>
+              {line.isOverridden && (
+                <Badge variant="outline" className="h-4 shrink-0 px-1 text-[9px]">
+                  Custom
+                </Badge>
+              )}
+            </div>
+            <p className="numeric wrap-break-word text-xs text-muted-foreground">
+              {line.colorName} · {line.size} · SKU: {line.sku}
+              {isFullDiscount ? (
+                <span className="font-semibold text-amber-600 dark:text-amber-400">
+                  {" "}· 100% Free (৳0.00)
+                </span>
+              ) : discountAmount > 0 ? (
+                <span className="font-medium text-emerald-600 dark:text-emerald-400">
+                  {" "}· -৳{discountAmount}
+                  {line.discountPercent ? ` (${line.discountPercent}%)` : ""}
+                </span>
+              ) : null}
+            </p>
           </div>
-          <p className="numeric truncate text-xs text-muted-foreground">
-            {line.colorName} · {line.size} · {line.sku}
-            {isFullDiscount ? (
-              <span className="font-semibold text-amber-600 dark:text-amber-400">
-                {" "}· 100% Free (৳0.00)
-              </span>
-            ) : discountAmount > 0 ? (
-              <span className="font-medium text-emerald-600 dark:text-emerald-400">
-                {" "}· -৳{discountAmount}
-                {line.discountPercent ? ` (${line.discountPercent}%)` : ""}
-              </span>
-            ) : null}
-          </p>
         </div>
 
-        <div className="flex items-center rounded-md border border-border shrink-0">
+        <div className="flex w-full min-w-0 items-center justify-between gap-3 border-t border-border/50 pt-2.5">
+        <div className="flex shrink-0 items-center rounded-md border border-border">
           <Button
             variant="ghost"
             size="icon"
@@ -234,34 +260,36 @@ export function ProductListItem({
 
         <div className="flex items-center gap-0.5 shrink-0">
           {/* Dropdown toggle icon for discount */}
-          <Button
-            variant={isOpen || discountAmount > 0 ? "secondary" : "ghost"}
-            size="icon"
-            className={cn(
-              "size-7 sm:size-8 cursor-pointer transition-colors",
-              isFullDiscount
-                ? "bg-amber-500/15 text-amber-600 hover:text-amber-700 dark:bg-amber-950/40 dark:text-amber-400"
-                : discountAmount > 0
-                  ? "bg-emerald-500/10 text-emerald-600 hover:text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400"
-                  : "text-muted-foreground hover:text-foreground"
-            )}
-            aria-label="Toggle discount"
-            title={
-              isFullDiscount
-                ? "100% discount applied (Item is Free)"
-                : discountAmount > 0
-                  ? `Discount: ৳${discountAmount}`
-                  : "Line discount"
-            }
-            onClick={() => setIsOpen((prev) => !prev)}
-          >
-            <ChevronDown
+          {canGiveSeparateDiscount ? (
+            <Button
+              variant={isOpen || discountAmount > 0 ? "secondary" : "ghost"}
+              size="icon"
               className={cn(
-                "size-3.5 sm:size-4 transition-transform duration-200",
-                isOpen && "rotate-180"
+                "size-7 sm:size-8 cursor-pointer transition-colors",
+                isFullDiscount
+                  ? "bg-amber-500/15 text-amber-600 hover:text-amber-700 dark:bg-amber-950/40 dark:text-amber-400"
+                  : discountAmount > 0
+                    ? "bg-emerald-500/10 text-emerald-600 hover:text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400"
+                    : "text-muted-foreground hover:text-foreground"
               )}
-            />
-          </Button>
+              aria-label="Toggle discount"
+              title={
+                isFullDiscount
+                  ? "100% discount applied (Item is Free)"
+                  : discountAmount > 0
+                    ? `Discount: ৳${discountAmount}`
+                    : "Line discount"
+              }
+              onClick={() => setIsOpen((prev) => !prev)}
+            >
+              <ChevronDown
+                className={cn(
+                  "size-3.5 sm:size-4 transition-transform duration-200",
+                  isOpen && "rotate-180"
+                )}
+              />
+            </Button>
+          ) : null}
 
           <Button
             variant="ghost"
@@ -273,11 +301,12 @@ export function ProductListItem({
             <Trash2 className="size-3.5 sm:size-4" />
           </Button>
         </div>
+        </div>
       </div>
 
       {/* Dropdown collapsible for discount inputs */}
       <AnimatePresence initial={false}>
-        {isOpen && (
+        {canGiveSeparateDiscount && isOpen && (
           <motion.div
             initial={{ opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: "auto" }}
@@ -285,7 +314,7 @@ export function ProductListItem({
             transition={{ duration: 0.18, ease: "easeOut" }}
             className={cn(
               "overflow-hidden border-t border-border/40 transition-colors",
-              isFullDiscount ? "bg-amber-500/[0.04] dark:bg-amber-950/20" : "bg-muted/20"
+              isFullDiscount ? "bg-amber-500/4 dark:bg-amber-950/20" : "bg-muted/20"
             )}
           >
             <div className="flex flex-col gap-2 px-3 sm:px-4 py-2.5">

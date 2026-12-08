@@ -51,7 +51,7 @@ export function CustomerLookup({
             <div className="min-w-0 flex-1">
               <div className="flex min-w-0 items-center justify-between gap-2">
                 <p className="truncate text-sm font-medium">{customer.name}</p>
-                {!customer.isMember ? (
+                {customer.isMember ? (
                   <span
                     aria-label="Member"
                     className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-400/40 bg-amber-400/10 px-2 py-0.5 text-[10px] font-semibold text-amber-600 dark:text-amber-400"

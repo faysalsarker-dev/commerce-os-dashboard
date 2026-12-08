@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from "react"
-import { AnimatePresence, motion } from "framer-motion"
 import { toast } from "sonner"
 import { PageHeader } from "@/components/modules/Products/PageHeader"
 import {
@@ -20,7 +19,6 @@ import {
   ProductList,
   CustomerLookup,
   BillSummary,
-  DueDatePicker,
   CompleteSaleButton,
   SaleAttributionFields,
 } from "@/components/modules/sell-counter"
@@ -438,10 +436,10 @@ export function SellCounter() {
     toast.success("Saved cart discarded")
   }
 
-  const handleCompleteSale = async () => {
+  const handleCompleteSale = async (): Promise<boolean> => {
     if (isOverpaid) {
       toast.warning("Payment amounts cannot exceed the sale total.")
-      return
+      return false
     }
     const isFullPayment =
       Math.round(amountReceived * 100) === Math.round(total * 100)
@@ -450,7 +448,12 @@ export function SellCounter() {
       toast.warning(
         "Select a customer before completing a sale with a due balance."
       )
-      return
+      return false
+    }
+
+    if (!isFullPayment && !dueDate) {
+      toast.warning("Select a payment due date before completing this sale.")
+      return false
     }
 
     try {
@@ -481,11 +484,13 @@ export function SellCounter() {
       setChannel("OFFLINE")
       setCampaignId("")
       navigate("/invoice", { state: { invoice: res.data.invoice } })
+      return true
     } catch {
       toast.error("Checkout failed", {
         description:
           "Something went wrong processing the sale. Please try again.",
       })
+      return false
     }
   }
 
@@ -761,33 +766,18 @@ export function SellCounter() {
                 </p>
               ) : null}
 
-              <AnimatePresence initial={false}>
-                {!isOverpaid && due > 0 ? (
-                  <motion.div
-                    key="due-date"
-                    initial={{ opacity: 0, height: 0 }}
-                    animate={{ opacity: 1, height: "auto" }}
-                    exit={{ opacity: 0, height: 0 }}
-                    transition={{ duration: 0.22, ease: "easeOut" }}
-                    className="overflow-hidden"
-                  >
-                    <DueDatePicker
-                      date={dueDate}
-                      onChange={(date) =>
-                        dispatch({ type: "SET_DUE_DATE", date })
-                      }
-                    />
-                    <p className="text-xs text-muted-foreground">
-                      Collect this full balance later in one payment.
-                    </p>
-                  </motion.div>
-                ) : null}
-              </AnimatePresence>
-
               <CompleteSaleButton
                 disabled={lines.length === 0 || isCheckingOut || isOverpaid}
                 isLoading={isCheckingOut}
                 onComplete={handleCompleteSale}
+                isPartialPayment={!isOverpaid && due > 0}
+                dueAmount={due}
+                dueDate={dueDate}
+                onDueDateChange={(date) =>
+                  dispatch({ type: "SET_DUE_DATE", date })
+                }
+                hasCustomer={customer !== null}
+                isMember={customer?.isMember ?? false}
               />
             </Card>
           </aside>
