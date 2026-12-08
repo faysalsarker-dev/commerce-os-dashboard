@@ -1,4 +1,4 @@
-import { useMemo, useReducer, useState } from "react"
+import { useEffect, useMemo, useReducer, useRef, useState } from "react"
 import { AnimatePresence, motion } from "framer-motion"
 import { toast } from "sonner"
 import { PageHeader } from "@/components/modules/Products/PageHeader"
@@ -38,14 +38,22 @@ import {
   useCheckoutMutation,
   useCreateCustomerMutation,
   useLazyGetCustomerByPhoneQuery,
+  useRehydrateCartMutation,
 } from "@/redux/hooks"
 import { sellCounterReducer, initialState } from "@/logics/sellCounterReducer"
 import { useNavigate } from "react-router"
+import { db } from "@/lib/db"
+import type { CartLine } from "@/components/modules/sell-counter/types"
+import { useSocket } from "@/providers/SocketProvider"
+import type { StockUpdatePayload } from "@/providers/SocketProvider"
 
 export function SellCounter() {
   const [state, dispatch] = useReducer(sellCounterReducer, initialState)
   const [channel, setChannel] = useState<SaleChannel>("OFFLINE")
   const [campaignId, setCampaignId] = useState("")
+  const [draftReady, setDraftReady] = useState(false)
+  const restoredRef = useRef(false)
+  const { socket, isConnected } = useSocket()
   const {
     lines,
     customer,
@@ -58,9 +66,190 @@ export function SellCounter() {
   const navigate = useNavigate()
   const [scanProduct, { isLoading: isScanning }] = useScanProductMutation()
   const [checkout, { isLoading: isCheckingOut }] = useCheckoutMutation()
+  const [rehydrateCart] = useRehydrateCartMutation()
   const [getCustomerByPhone, { isFetching: isCustomerSearching }] =
     useLazyGetCustomerByPhoneQuery()
   const [createCustomer] = useCreateCustomerMutation()
+
+  useEffect(() => {
+    if (!isConnected) return
+
+    const onStockUpdate = (payload: StockUpdatePayload) => {
+      const line = lines.find((cartLine) => cartLine.id === payload.variantId)
+      if (!line) return
+
+      dispatch({
+        type: "SYNC_STOCK",
+        id: payload.variantId,
+        stockQty: payload.stockQty,
+      })
+
+      if (payload.stockQty <= 0) {
+        toast.warning("Product sold out", {
+          description: `${line.productName} was removed because no stock remains.`,
+          id: `sell-counter-stock-${payload.variantId}`,
+        })
+      } else if (line.quantity > payload.stockQty) {
+        toast.warning("Cart quantity adjusted", {
+          description: `${line.productName} is now limited to ${payload.stockQty} in stock.`,
+          id: `sell-counter-stock-${payload.variantId}`,
+        })
+      }
+    }
+
+    socket.on("stock:update", onStockUpdate)
+    return () => {
+      socket.off("stock:update", onStockUpdate)
+    }
+  }, [socket, isConnected, lines])
+
+  useEffect(() => {
+    if (restoredRef.current) return
+    restoredRef.current = true
+
+    const restoreDraft = async () => {
+      try {
+        const draft = await db.sellCounterDrafts.get("active")
+        if (!draft) {
+          setDraftReady(true)
+          return
+        }
+
+        const codes = draft.lines.map((line) => line.code).slice(0, 100)
+        if (codes.length === 0) {
+          setChannel(draft.channel)
+          setCampaignId(draft.campaignId)
+          setDraftReady(true)
+          return
+        }
+
+        try {
+          const response = await rehydrateCart({
+            codes,
+            ...(draft.customerPhone ? { customerPhone: draft.customerPhone } : {}),
+          }).unwrap()
+
+          const restoredLines: CartLine[] = response.data.items.map(
+            (item, index) => {
+              const savedLine = draft.lines[index]
+              const quantity = Math.min(
+                Math.max(1, savedLine?.quantity ?? 1),
+                Math.max(1, item.stockQty),
+              )
+              return {
+                ...item,
+                id: item.variantId,
+                code: savedLine?.code ?? item.sku,
+                quantity,
+                discount: savedLine?.discount ?? 0,
+                discountPercent: savedLine?.discountPercent ?? 0,
+              }
+            },
+          )
+
+          const matchedCustomer = response.data.customer
+          dispatch({
+            type: "RESTORE_SALE",
+            lines: restoredLines,
+            customer: matchedCustomer,
+            notFoundPhone:
+              !matchedCustomer && draft.customerPhone
+                ? draft.customerPhone
+                : null,
+            discount: draft.discount,
+            paymentMethod: draft.paymentMethod,
+            payments: draft.payments,
+            dueDate:
+              draft.dueDate && !Number.isNaN(Date.parse(draft.dueDate))
+                ? new Date(draft.dueDate)
+                : undefined,
+          })
+          setChannel(draft.channel)
+          setCampaignId(draft.campaignId)
+
+          if (!matchedCustomer && draft.customerPhone) {
+            toast.warning("Customer was not found", {
+              description: "Select the customer again before completing the sale.",
+            })
+          } else {
+            toast.success("Saved cart restored")
+          }
+        } catch (error) {
+          const status =
+            typeof error === "object" && error !== null && "status" in error
+              ? (error as { status?: number }).status
+              : undefined
+          if (status === 404) {
+            toast.error("A saved product could not be found")
+          } else if (status === 409) {
+            toast.error("A saved product code is ambiguous")
+          } else {
+            toast.error("Could not restore the saved cart")
+          }
+        }
+      } catch {
+        toast.error("Could not read the saved cart")
+      } finally {
+        setDraftReady(true)
+      }
+    }
+
+    void restoreDraft()
+  }, [rehydrateCart])
+
+  useEffect(() => {
+    if (!draftReady) return
+
+    const saveDraft = async () => {
+      const hasCartState =
+        lines.length > 0 ||
+        customer !== null ||
+        notFoundPhone !== null ||
+        discount > 0 ||
+        sumTenderAmounts(payments) > 0 ||
+        dueDate !== undefined ||
+        campaignId !== "" ||
+        channel !== "OFFLINE"
+
+      if (!hasCartState) {
+        await db.sellCounterDrafts.delete("active")
+        return
+      }
+
+      await db.sellCounterDrafts.put({
+        id: "active",
+        lines: lines.map((line) => ({
+          code: line.code ?? line.sku,
+          quantity: line.quantity,
+          discount: line.discount ?? 0,
+          discountPercent: line.discountPercent,
+        })),
+        customerPhone: customer?.phone ?? notFoundPhone,
+        discount,
+        paymentMethod,
+        payments,
+        dueDate: dueDate?.toISOString() ?? null,
+        channel,
+        campaignId,
+        updatedAt: Date.now(),
+      })
+    }
+
+    void saveDraft().catch(() => {
+      // IndexedDB failures must not interrupt the active sale.
+    })
+  }, [
+    draftReady,
+    lines,
+    customer,
+    notFoundPhone,
+    discount,
+    paymentMethod,
+    payments,
+    dueDate,
+    channel,
+    campaignId,
+  ])
 
   const rawSubtotal = useMemo(
     () => lines.reduce((sum, l) => sum + l.sellingPrice * l.quantity, 0),
@@ -103,7 +292,12 @@ export function SellCounter() {
 
       dispatch({
         type: "ADD_LINE",
-        line: { ...scanned, id: scanned.variantId, quantity: 1 },
+        line: {
+          ...scanned,
+          id: scanned.variantId,
+          code: code.trim(),
+          quantity: 1,
+        },
       })
     } catch {
       toast.error("Product not found", {
@@ -236,6 +430,14 @@ export function SellCounter() {
     }
   }
 
+  const handleDiscard = async () => {
+    await db.sellCounterDrafts.delete("active")
+    dispatch({ type: "RESET_SALE" })
+    setChannel("OFFLINE")
+    setCampaignId("")
+    toast.success("Saved cart discarded")
+  }
+
   const handleCompleteSale = async () => {
     if (isOverpaid) {
       toast.warning("Payment amounts cannot exceed the sale total.")
@@ -274,6 +476,7 @@ export function SellCounter() {
         description: `Invoice #${res.data.invoice.invoiceNo} — ${formatCurrency(res.data.invoice.total)}`,
       })
 
+      await db.sellCounterDrafts.delete("active")
       dispatch({ type: "RESET_SALE" })
       setChannel("OFFLINE")
       setCampaignId("")
@@ -293,9 +496,19 @@ export function SellCounter() {
           title="Sell counter"
           description="Take payment now. Any remaining customer balance is settled in one later payment."
           actions={
-            <Badge variant="secondary" className="numeric">
-              {lines.length} line(s)
-            </Badge>
+            <div className="flex items-center gap-2">
+              <Badge variant="secondary" className="numeric">
+                {lines.length} line(s)
+              </Badge>
+              <button
+                type="button"
+                className="text-xs font-medium text-destructive hover:underline disabled:opacity-50"
+                disabled={lines.length === 0 && customer === null && notFoundPhone === null && discount === 0 && sumTenderAmounts(payments) === 0 && dueDate === undefined && campaignId === "" && channel === "OFFLINE"}
+                onClick={() => void handleDiscard()}
+              >
+                Discard cart
+              </button>
+            </div>
           }
         />
 

@@ -3,9 +3,25 @@ import type {
   PaymentMethod,
   TenderPayment,
 } from "@/types/data-types/payment.types";
+import type { Customer } from "@/types/data-types/customer/customer.types";
 
 export interface ScanProductPayload {
   code: string
+}
+
+export interface RehydrateCartPayload {
+  codes: string[]
+  customerPhone?: string
+}
+
+export interface RehydrateCartData {
+  items: ScannedProduct[]
+  customer: Customer | null
+}
+
+export interface RehydrateCartResponse {
+  items: ScannedProduct[]
+  customer: Customer | null
 }
 
 export interface ScannedProduct {

@@ -7,6 +7,8 @@ import type {
   SalesHistoryItem,
   ScannedProduct,
   ScanProductPayload,
+  RehydrateCartPayload,
+  RehydrateCartData,
 } from "@/types/data-types/sales/sales.types"
 import type { ApiResponse } from "@/types/shared"
 
@@ -24,6 +26,17 @@ export const salesApi = baseApi.injectEndpoints({
     >({
       query: (data) => ({
         url: `${BASE_URL}/scan`,
+        method: "POST",
+        data,
+      }),
+    }),
+
+    rehydrateCart: builder.mutation<
+      ApiResponse<RehydrateCartData>,
+      RehydrateCartPayload
+    >({
+      query: (data) => ({
+        url: `${BASE_URL}/rehydrate`,
         method: "POST",
         data,
       }),
@@ -84,6 +97,7 @@ export const salesApi = baseApi.injectEndpoints({
 
 export const {
   useScanProductMutation,
+  useRehydrateCartMutation,
   useCheckoutMutation,
   useGetSalesHistoryQuery,
   useLazyGetSalesHistoryQuery,

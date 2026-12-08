@@ -40,6 +40,17 @@ type Action =
   | { type: "SET_PAYMENT_AMOUNT"; method: TenderMethod; amount: string }
   | { type: "SET_PAYMENT_REFERENCE"; method: TenderMethod; reference: string }
   | { type: "SET_DUE_DATE"; date: Date | undefined }
+  | {
+      type: "RESTORE_SALE"
+      lines: CartLine[]
+      customer: Customer | null
+      notFoundPhone: string | null
+      discount: number
+      paymentMethod: PaymentMethod
+      payments: TenderAmounts
+      dueDate: Date | undefined
+    }
+  | { type: "SYNC_STOCK"; id: string; stockQty: number }
   | { type: "RESET_SALE" };
 
 function sellCounterReducer(state: SellCounterState, action: Action): SellCounterState {
@@ -240,6 +251,49 @@ function sellCounterReducer(state: SellCounterState, action: Action): SellCounte
 
     case "SET_DUE_DATE":
       return { ...state, dueDate: action.date };
+
+    case "RESTORE_SALE":
+      return {
+        lines: action.lines,
+        customer: action.customer,
+        notFoundPhone: action.notFoundPhone,
+        discount: action.discount,
+        paymentMethod: action.paymentMethod,
+        payments: action.payments,
+        dueDate: action.dueDate,
+      };
+
+    case "SYNC_STOCK":
+      return {
+        ...state,
+        lines: action.stockQty <= 0
+          ? state.lines.filter((line) => line.id !== action.id)
+          : state.lines.map((line) => {
+              if (line.id !== action.id) return line
+
+              const quantity = Math.min(
+                Math.max(1, line.quantity),
+                action.stockQty,
+              )
+              const lineTotal = line.sellingPrice * quantity
+              let discount = line.discount ?? 0
+
+              if (line.discountPercent !== undefined && line.discountPercent > 0) {
+                discount =
+                  Math.round(((lineTotal * line.discountPercent) / 100) * 100) / 100
+              } else if (discount > lineTotal) {
+                discount = lineTotal
+              }
+
+              return {
+                ...line,
+                stockQty: action.stockQty,
+                inStock: action.stockQty > 0,
+                quantity,
+                discount,
+              }
+            }),
+      };
 
     case "RESET_SALE":
       return initialState;
