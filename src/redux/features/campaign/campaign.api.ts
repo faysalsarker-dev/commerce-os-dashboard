@@ -66,7 +66,10 @@ export const campaignApi = baseApi.injectEndpoints({
       providesTags: (_, __, id) => [{ type: "CAMPAIGN", id }],
       keepUnusedDataFor: 60 * 5,
     }),
-    getCampaignsForSelect: builder.query<ApiResponse<Campaign>, void>({
+    getCampaignsForSelect: builder.query<
+      ApiResponse<Pick<Campaign, "id" | "name">[]>,
+      void
+    >({
       query: () => ({ url: `${BASE_URL}/select`, method: "GET" }),
       providesTags: () => [{ type: "CAMPAIGN", id: "SELECT" }],
       keepUnusedDataFor: 60 * 5,

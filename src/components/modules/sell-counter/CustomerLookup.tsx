@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { AnimatePresence, motion } from "framer-motion"
-import { Loader2, Search, UserPlus, UserRound, X } from "lucide-react"
+import { Loader2, Search, Star, UserPlus, UserRound, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -26,7 +26,6 @@ export function CustomerLookup({
 }: CustomerLookupProps) {
   const [phone, setPhone] = useState("")
   const [name, setName] = useState("")
-
   return (
     <Card className="space-y-3 p-4">
       <div className="flex items-center justify-between">
@@ -50,7 +49,18 @@ export function CustomerLookup({
             </div>
 
             <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium">{customer.name}</p>
+              <div className="flex min-w-0 items-center justify-between gap-2">
+                <p className="truncate text-sm font-medium">{customer.name}</p>
+                {!customer.isMember ? (
+                  <span
+                    aria-label="Member"
+                    className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-400/40 bg-amber-400/10 px-2 py-0.5 text-[10px] font-semibold text-amber-600 dark:text-amber-400"
+                  >
+                    <Star className="size-3 fill-current" aria-hidden="true" />
+                    Member
+                  </span>
+                ) : null}
+              </div>
               <p className="numeric truncate text-xs text-muted-foreground">
                 {customer.phone}
               </p>

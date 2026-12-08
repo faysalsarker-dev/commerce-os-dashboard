@@ -74,8 +74,7 @@ export function SellCounter() {
   const total = Math.max(0, subtotal - discount)
   const amountReceived = sumTenderAmounts(payments)
   const due = Math.max(0, total - amountReceived)
-  const isOverpaid =
-    Math.round(amountReceived * 100) > Math.round(total * 100)
+  const isOverpaid = Math.round(amountReceived * 100) > Math.round(total * 100)
 
   const handleScanProduct = async (code: string) => {
     if (!code.trim()) return
@@ -163,6 +162,7 @@ export function SellCounter() {
           totalDue: foundCustomer.totalDue ?? 0,
           totalOrders: foundCustomer.totalOrders ?? 0,
           totalSpent: foundCustomer.totalSpent ?? 0,
+          isMember: foundCustomer.isMember ?? false,
         },
         notFoundPhone: null,
       })
@@ -185,6 +185,7 @@ export function SellCounter() {
           totalDue: createdCustomer.totalDue ?? 0,
           totalOrders: createdCustomer.totalOrders ?? 0,
           totalSpent: createdCustomer.totalSpent ?? 0,
+          
         },
         notFoundPhone: null,
       })
@@ -250,11 +251,6 @@ export function SellCounter() {
       return
     }
 
-    if (!isFullPayment && due > 0 && !dueDate) {
-      toast.warning("Set a due date for the remaining balance.")
-      return
-    }
-
     try {
       const paymentEntries = getTenderPayments(payments)
       const res = await checkout({
@@ -295,7 +291,7 @@ export function SellCounter() {
       <div className="space-y-6">
         <PageHeader
           title="Sell counter"
-          description="Scan products, attach a customer and take payment in one pass."
+          description="Take payment now. Any remaining customer balance is settled in one later payment."
           actions={
             <Badge variant="secondary" className="numeric">
               {lines.length} line(s)
@@ -350,7 +346,7 @@ export function SellCounter() {
                   <div className="flex items-center justify-between">
                     <Label
                       htmlFor="payment-method-select"
-                      className="text-xs font-medium uppercase tracking-wider text-muted-foreground"
+                      className="text-xs font-medium tracking-wider text-muted-foreground uppercase"
                     >
                       Payment method
                     </Label>
@@ -358,7 +354,7 @@ export function SellCounter() {
                       <button
                         type="button"
                         onClick={handleFillExact}
-                        className="text-xs font-medium text-primary hover:underline cursor-pointer"
+                        className="cursor-pointer text-xs font-medium text-primary hover:underline"
                       >
                         Exact ({formatCurrency(total)})
                       </button>
@@ -373,14 +369,20 @@ export function SellCounter() {
                       })
                     }
                   >
-                    <SelectTrigger id="payment-method-select" className="w-full">
+                    <SelectTrigger
+                      id="payment-method-select"
+                      className="w-full"
+                    >
                       <SelectValue placeholder="Select payment method" />
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="CASH">Cash</SelectItem>
                       <SelectItem value="BKASH">bKash</SelectItem>
-                      <SelectItem value="BANK_TRANSFER">Bank transfer</SelectItem>
-                      <SelectItem value="MIX">Mix (Cash + bKash)</SelectItem>
+                      <SelectItem value="CARD">Card</SelectItem>
+                      <SelectItem value="BANK_TRANSFER">
+                        Bank Transfer
+                      </SelectItem>
+                      <SelectItem value="MIX">Mixed Payment</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -429,7 +431,9 @@ export function SellCounter() {
                           className="text-xs"
                         >
                           bKash TrxID{" "}
-                          <span className="text-muted-foreground">(optional)</span>
+                          <span className="text-muted-foreground">
+                            (optional)
+                          </span>
                         </Label>
                         <Input
                           id="mix-bkash-reference"
@@ -471,7 +475,7 @@ export function SellCounter() {
                         onChange={(e) =>
                           handleAmountChange(
                             paymentMethod as TenderMethod,
-                            e.target.value,
+                            e.target.value
                           )
                         }
                         className="numeric"
@@ -483,7 +487,7 @@ export function SellCounter() {
                       Number(
                         paymentMethod === "BKASH"
                           ? payments.BKASH.amount
-                          : payments.BANK_TRANSFER.amount,
+                          : payments.BANK_TRANSFER.amount
                       ) > 0 && (
                         <div className="space-y-1.5">
                           <Label
@@ -491,7 +495,9 @@ export function SellCounter() {
                             className="text-xs"
                           >
                             Transaction reference{" "}
-                            <span className="text-muted-foreground">(optional)</span>
+                            <span className="text-muted-foreground">
+                              (optional)
+                            </span>
                           </Label>
                           <Input
                             id="single-tender-reference"
@@ -522,7 +528,7 @@ export function SellCounter() {
               <Separator />
 
               <div className="flex items-center justify-between text-sm">
-                <span className="text-muted-foreground">Received</span>
+                <span className="text-muted-foreground">Paid now</span>
                 <span className="numeric font-semibold">
                   {formatCurrency(amountReceived)}
                 </span>
@@ -530,7 +536,7 @@ export function SellCounter() {
 
               <div className="flex items-center justify-between text-sm">
                 <span className="text-muted-foreground">
-                  {isOverpaid ? "Overpayment" : "Due"}
+                  {isOverpaid ? "Overpayment" : "Due after checkout"}
                 </span>
                 <span className="numeric font-semibold">
                   {formatCurrency(isOverpaid ? amountReceived - total : due)}
@@ -558,6 +564,9 @@ export function SellCounter() {
                         dispatch({ type: "SET_DUE_DATE", date })
                       }
                     />
+                    <p className="text-xs text-muted-foreground">
+                      Collect this full balance later in one payment.
+                    </p>
                   </motion.div>
                 ) : null}
               </AnimatePresence>

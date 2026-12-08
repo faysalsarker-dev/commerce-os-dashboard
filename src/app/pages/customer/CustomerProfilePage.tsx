@@ -1,18 +1,37 @@
 import { useMemo, useState } from "react"
 import { ArrowLeft, CalendarDays, CircleDollarSign, ClipboardList, CreditCard, Pencil, Phone, RotateCcw, ShoppingBag, UserRound } from "lucide-react"
 import { useNavigate, useParams } from "react-router"
+import { toast } from "sonner"
 import { CustomerFormDialog } from "@/components/modules/customer/CustomerFormDialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { PageContainer } from "@/components/shared/common"
-import { useGetCustomerQuery, useUpdateCustomerMutation } from "@/redux/features/customer/customer.api"
-import type { CustomerFormValues, CustomerRefund, CustomerSale } from "@/types/data-types/customer/customer.types"
+import { useGetCustomerQuery, useRecordCustomerPaymentMutation, useUpdateCustomerMutation } from "@/redux/features/customer/customer.api"
+import type { CustomerFormValues, CustomerPaymentPayload, CustomerRefund, CustomerSale } from "@/types/data-types/customer/customer.types"
 import { formatCurrency } from "@/lib/formatCurrency"
 import { formatDate, initialsFrom } from "@/lib/format"
 import { getErrorMessage, handleAsyncMutation } from "@/utils/asyncHandler"
+
+const PAYMENT_METHOD_OPTIONS = [
+  { value: "CASH", label: "Cash" },
+  { value: "BKASH", label: "bKash" },
+  { value: "CARD", label: "Card" },
+  { value: "BANK_TRANSFER", label: "Bank transfer" },
+] as const satisfies ReadonlyArray<{
+  value: CustomerPaymentPayload["method"]
+  label: string
+}>
+
+function isCustomerPaymentMethod(value: string | null): value is CustomerPaymentPayload["method"] {
+  return PAYMENT_METHOD_OPTIONS.some((option) => option.value === value)
+}
 
 function formatStatus(value: string) {
   return value.replaceAll("_", " ").toLowerCase().replace(/\b\w/g, (letter) => letter.toUpperCase())
@@ -69,7 +88,13 @@ function HistoryEmpty({ title, description }: { title: string; description: stri
   )
 }
 
-function OrdersTable({ sales }: { sales: CustomerSale[] }) {
+function OrdersTable({
+  sales,
+  onCollectBalance,
+}: {
+  sales: CustomerSale[]
+  onCollectBalance: (sale: CustomerSale) => void
+}) {
   if (!sales.length) {
     return <HistoryEmpty title="No orders yet" description="Orders attached to this customer will appear here." />
   }
@@ -101,7 +126,27 @@ function OrdersTable({ sales }: { sales: CustomerSale[] }) {
                 <Badge variant={statusVariant(sale.paymentStatus)}>{formatStatus(sale.paymentStatus)}</Badge>
               </TableCell>
               <TableCell className="text-right font-medium tabular-nums">{formatCurrency(Number(sale.total))}</TableCell>
-              <TableCell className="text-right tabular-nums">{formatCurrency(Number(sale.dueAmount))}</TableCell>
+              <TableCell className="text-right tabular-nums">
+                <div className="flex flex-col items-end gap-2">
+                  <span>{formatCurrency(Number(sale.dueAmount))}</span>
+                  {Number(sale.dueAmount) > 0 && sale.dueDate ? (
+                    <span className="text-xs text-muted-foreground">
+                      Expected by {formatDate(sale.dueDate)}
+                    </span>
+                  ) : null}
+                  {Number(sale.dueAmount) > 0 &&
+                  !["CANCELLED", "RETURNED"].includes(sale.status) ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => onCollectBalance(sale)}
+                    >
+                      Collect full balance
+                    </Button>
+                  ) : null}
+                </div>
+              </TableCell>
             </TableRow>
           ))}
         </TableBody>
@@ -151,8 +196,12 @@ export default function CustomerProfilePage() {
   const { id = "" } = useParams()
   const navigate = useNavigate()
   const [isEditOpen, setIsEditOpen] = useState(false)
+  const [saleToSettle, setSaleToSettle] = useState<CustomerSale | null>(null)
+  const [paymentMethod, setPaymentMethod] = useState<CustomerPaymentPayload["method"]>("CASH")
+  const [paymentReference, setPaymentReference] = useState("")
   const { data: response, isLoading, error } = useGetCustomerQuery(id, { skip: !id })
   const [updateCustomer, updateState] = useUpdateCustomerMutation()
+  const [recordCustomerPayment, paymentState] = useRecordCustomerPaymentMutation()
   const customer = response?.data
 
   const refunds = useMemo(
@@ -177,6 +226,28 @@ export default function CustomerProfilePage() {
         onSuccess: () => setIsEditOpen(false),
       },
     )
+  }
+
+  const handleRecordFinalPayment = async () => {
+    if (!saleToSettle) return
+
+    try {
+      await recordCustomerPayment({
+        customerId: id,
+        saleId: saleToSettle.id,
+        amount: Math.round(Number(saleToSettle.dueAmount) * 100) / 100,
+        method: paymentMethod,
+        reference: paymentReference.trim() || undefined,
+      }).unwrap()
+      toast.success("Outstanding balance settled.")
+      setSaleToSettle(null)
+      setPaymentReference("")
+      setPaymentMethod("CASH")
+    } catch (paymentError) {
+      toast.error("Payment could not be recorded.", {
+        description: getErrorMessage(paymentError, "Please refresh the customer profile and try again."),
+      })
+    }
   }
 
   if (isLoading) {
@@ -342,7 +413,7 @@ export default function CustomerProfilePage() {
               <CardTitle className="text-base">Order history</CardTitle>
             </CardHeader>
             <CardContent>
-              <OrdersTable sales={sales} />
+              <OrdersTable sales={sales} onCollectBalance={setSaleToSettle} />
             </CardContent>
           </Card>
         </TabsContent>
@@ -369,6 +440,87 @@ export default function CustomerProfilePage() {
         isSaving={updateState.isLoading}
         onSubmit={handleUpdate}
       />
+      <Dialog
+        open={Boolean(saleToSettle)}
+        onOpenChange={(open) => {
+          if (!open && !paymentState.isLoading) {
+            setSaleToSettle(null)
+            setPaymentReference("")
+          }
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Collect full balance</DialogTitle>
+            <DialogDescription>
+              Record one payment for the entire outstanding amount. Partial
+              payments are not accepted.
+            </DialogDescription>
+          </DialogHeader>
+          {saleToSettle ? (
+            <div className="space-y-4 py-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="final-payment-amount">Amount to collect</Label>
+                <Input
+                  id="final-payment-amount"
+                  value={formatCurrency(Number(saleToSettle.dueAmount))}
+                  readOnly
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="final-payment-method">Payment method</Label>
+                <Select
+                  value={paymentMethod}
+                  onValueChange={(value) => {
+                    if (isCustomerPaymentMethod(value)) setPaymentMethod(value)
+                  }}
+                >
+                  <SelectTrigger id="final-payment-method">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {PAYMENT_METHOD_OPTIONS.map((option) => (
+                      <SelectItem key={option.value} value={option.value}>
+                        {option.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              {paymentMethod !== "CASH" ? (
+                <div className="space-y-1.5">
+                  <Label htmlFor="final-payment-reference">
+                    Transaction reference (optional)
+                  </Label>
+                  <Input
+                    id="final-payment-reference"
+                    value={paymentReference}
+                    onChange={(event) => setPaymentReference(event.target.value)}
+                    placeholder="Transaction ID or slip number"
+                  />
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={paymentState.isLoading}
+              onClick={() => setSaleToSettle(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              disabled={!saleToSettle || paymentState.isLoading}
+              onClick={() => void handleRecordFinalPayment()}
+            >
+              {paymentState.isLoading ? "Recording..." : "Record final payment"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </PageContainer>
   )
 }

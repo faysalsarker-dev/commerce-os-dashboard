@@ -112,7 +112,8 @@ export const routeGroups: RouteGroup[] = [
         name: "Sell Counter",
         Component: SellCounter,
         page: "sell",
-        isVisible: false,
+        icon: ClipboardList,
+        isVisible: true,
       },
     ]
   },

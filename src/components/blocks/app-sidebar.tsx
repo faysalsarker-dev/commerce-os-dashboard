@@ -56,7 +56,10 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
 
       {/* overflow-hidden so SidebarContent's native scrollbar never appears */}
       <SidebarContent className="overflow-hidden">
-        <ScrollArea className="h-full w-full">
+        <ScrollArea
+          className="h-full w-full"
+          scrollbarClassName="data-vertical:w-1.5 data-vertical:border-l-0 opacity-40 transition-opacity hover:opacity-100"
+        >
           <div className="flex flex-col gap-1 px-2 py-1 group-data-[collapsible=icon]:px-1">
             {navGroups.map((group) => (
               <NavGroup key={group.label} title={group.label} items={group.items} />

@@ -9,7 +9,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui"
-import { useGetCampaignsQuery } from "@/redux/hooks"
+import { useGetCampaignsForSelectQuery } from "@/redux/hooks"
 import { SELECTABLE_SALE_CHANNELS } from "@/lib/config/sales"
 import {
   SALE_CHANNEL_LABELS,
@@ -36,13 +36,15 @@ export function SaleAttributionFields({
     isError,
     error,
     refetch,
-  } = useGetCampaignsQuery({
-    page: 1,
-    limit: 100,
-    isActive: true,
-    isCampEnd: false,
-  })
+  } = useGetCampaignsForSelectQuery()
   const campaigns = campaignsResponse?.data ?? []
+  const selectedCampaign = campaigns.find(
+    (campaign: { id: string ,name: string }) => campaign.id === campaignId,
+  )
+  const selectedCampaignLabel = campaignId
+    ? selectedCampaign?.name ??
+      (isLoading ? "Loading campaigns..." : "Campaign unavailable")
+    : "No campaign"
 
   return (
     <Card className="space-y-4 p-4">
@@ -58,7 +60,7 @@ export function SaleAttributionFields({
         </div>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
         <div className="space-y-2">
           <Label htmlFor="sale-channel">Sales channel</Label>
           <Select
@@ -92,22 +94,14 @@ export function SaleAttributionFields({
             }
             disabled={isLoading || isError || campaigns.length === 0}
           >
-            <SelectTrigger id="sale-campaign" className="w-full">
-              <SelectValue
-                placeholder={
-                  isLoading
-                    ? "Loading campaigns..."
-                    : isError
-                      ? "Campaigns unavailable"
-                      : "No campaign"
-                }
-              />
+            <SelectTrigger id="sale-campaign" className="w-full min-w-0">
+              <SelectValue>{selectedCampaignLabel}</SelectValue>
             </SelectTrigger>
-            <SelectContent>
+            <SelectContent className="w-max min-w-48 max-w-[calc(100vw-2rem)]">
               <SelectItem value="none">No campaign</SelectItem>
               {campaigns.map((campaign) => (
                 <SelectItem key={campaign.id} value={campaign.id}>
-                  {campaign.name} · {campaign.platform}
+                  {campaign.name}
                 </SelectItem>
               ))}
             </SelectContent>

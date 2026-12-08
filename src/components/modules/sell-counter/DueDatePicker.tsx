@@ -14,7 +14,7 @@ interface DueDatePickerProps {
 export function DueDatePicker({ date, onChange }: DueDatePickerProps) {
   return (
     <div className="space-y-1.5">
-      <Label className="text-xs">Due date</Label>
+      <Label className="text-xs">Expected payment date (optional)</Label>
       <Popover>
         <PopoverTrigger render={<Button
             type="button"

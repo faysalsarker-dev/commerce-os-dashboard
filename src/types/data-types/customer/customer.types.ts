@@ -14,6 +14,7 @@ export interface Customer {
   totalDue: number;
   totalOrders: number;
   totalSpent: number;
+  isMember?: boolean;
   lastPurchaseAt?: string | null;
   createdAt?: string;
   updatedAt?: string;
@@ -90,6 +91,7 @@ export interface CustomerSale {
   total: DecimalValue;
   paidAmount: DecimalValue;
   dueAmount: DecimalValue;
+  dueDate?: string | null;
   paymentStatus: PaymentStatus;
   refundedAmount: DecimalValue;
   shippingAddress: string | null;
