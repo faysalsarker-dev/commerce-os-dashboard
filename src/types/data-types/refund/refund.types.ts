@@ -3,6 +3,8 @@ import type {
   PaymentMethod,
   TenderPayment,
 } from "@/types/data-types/payment.types";
+import type { Customer } from "../customer/customer.types";
+import type { User } from "../user";
 
 export type RefundMethod =
   | "CASH"
@@ -45,35 +47,60 @@ export interface RefundItem {
     quantity: number;
     unitPrice: number;
     subtotal: number;
+    variant?: {
+      id: string;
+      sku: string;
+      size?: {
+        id: string;
+        size: string;
+      };
+      productColor?: {
+        id: string;
+        colorName: string;
+        colorHex: string | null;
+        images: string[];
+        product?: {
+          id: string;
+          name: string;
+          description: string | null;
+          category?: {
+            id: string;
+            name: string;
+          } | null;
+        };
+      };
+    };
   };
 }
 
 export interface Refund {
   id: string;
-  saleId: string;
+  saleId?: string;
+  invoiceNo?: string;
+  invoiceDate?: string;
+  paymentDate?: string;
+  quantity?: number;
+  customer?: (Customer & { email?: string | null }) | null;
   amount: number | string;
-  method: PaymentMethod | string;
+  method?: PaymentMethod | string;
   payments?: PaymentEntry[];
-  reason: string | null;
-  processedById: string;
-  refundedAt: string;
-  createdAt: string;
+  reason?: string | null;
+  processedById?: string;
+  processedBy?: User | null;
+  refundedAt?: string;
+  createdAt?: string;
   items?: RefundItem[];
   sale?: {
     id: string;
     invoiceNo: string;
     total: number | string;
+    createdAt?: string;
     customer?: {
       id: string;
       name: string;
       phone: string | null;
     } | null;
   };
-  processedBy?: {
-    id: string;
-    name: string;
-    email: string;
-  } | null;
 }
 
 export interface CreatedRefund {
