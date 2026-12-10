@@ -1,10 +1,11 @@
 import { dateRange, search, select } from "@/components/modules/filter"
 import {
-  action,
   column,
   createColumns,
 } from "@/components/modules/table/column-builder"
+import { Button } from "@/components/ui/button"
 import { StatusBadge } from "@/components/ui/status-badge"
+import { Eye } from "lucide-react"
 import { formatCurrency } from "@/lib/formatCurrency"
 import { SALE_CHANNEL_LABELS } from "@/types/data-types/sales/sales.types"
 import type {
@@ -37,7 +38,7 @@ export const SALES_FILTER_CONFIG = [
       { label: "Partially paid", value: "PARTIAL" },
       { label: "Paid", value: "PAID" },
       { label: "Refunded", value: "REFUNDED" },
-      { label: "Partially refunded", value: "PARTIALLY_REFUND" },
+      { label: "Partially refunded", value: "PARTIALLY_REFUNDED" },
     ],
   }),
   select({
@@ -61,7 +62,33 @@ const PAYMENT_STATUS_PRESENTATION: Record<
   PARTIAL: { label: "Partially paid", variant: "warning" },
   PAID: { label: "Paid", variant: "success" },
   REFUNDED: { label: "Refunded", variant: "info" },
-  PARTIALLY_REFUND: { label: "Partially refunded", variant: "info" },
+  PARTIALLY_REFUNDED: { label: "Partially refunded", variant: "info" },
+}
+
+const CHANNEL_PRESENTATION: Record<
+  keyof typeof SALE_CHANNEL_LABELS,
+  string
+> = {
+  ONLINE:
+    "border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
+  OFFLINE:
+    "border-amber-500/25 bg-amber-500/10 text-amber-700 dark:text-amber-400",
+  SOCIAL:
+    "border-violet-500/25 bg-violet-500/10 text-violet-700 dark:text-violet-400",
+  FACEBOOK:
+    "border-blue-500/25 bg-blue-500/10 text-blue-700 dark:text-blue-400",
+  INSTAGRAM:
+    "border-pink-500/25 bg-pink-500/10 text-pink-700 dark:text-pink-400",
+  TIKTOK:
+    "border-slate-500/25 bg-slate-500/10 text-slate-700 dark:text-slate-300",
+  WHATSAPP:
+    "border-green-500/25 bg-green-500/10 text-green-700 dark:text-green-400",
+  GOOGLE:
+    "border-sky-500/25 bg-sky-500/10 text-sky-700 dark:text-sky-400",
+  YOUTUBE:
+    "border-red-500/25 bg-red-500/10 text-red-700 dark:text-red-400",
+  OTHER:
+    "border-muted-foreground/20 bg-muted text-muted-foreground",
 }
 
 function maskPhoneNumber(phone: string | null) {
@@ -115,12 +142,29 @@ export const createSalesTableColumns = ({
       }),
       column("channel", {
         label: "Channel",
-        formatter: (value) =>
-          typeof value === "string"
-            ? (SALE_CHANNEL_LABELS[
-                value as keyof typeof SALE_CHANNEL_LABELS
-              ] ?? value)
-            : "—",
+        render: (sale) => {
+          const label = SALE_CHANNEL_LABELS[sale.channel]
+          const isOnline = sale.channel === "ONLINE"
+          const isOffline = sale.channel === "OFFLINE"
+
+          return (
+            <span
+              className={`inline-flex items-center gap-2 rounded-full border px-2.5 py-1 text-xs font-medium ${CHANNEL_PRESENTATION[sale.channel]}`}
+            >
+              <span
+                aria-hidden="true"
+                className={`size-1.5 rounded-full ${
+                  isOnline
+                    ? "bg-emerald-500"
+                    : isOffline
+                      ? "bg-amber-500"
+                      : "bg-current"
+                }`}
+              />
+              {label}
+            </span>
+          )
+        },
       }),
       column("total", {
         label: "Price",
@@ -149,6 +193,22 @@ export const createSalesTableColumns = ({
           )
         },
       }),
-      column.actions([action.view<SalesHistoryItem>({ onClick: onView })]),
+      column("saleId", {
+        label: "Action",
+        align: "center",
+        render: (sale) => (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label={`View sale ${sale.invoiceNo}`}
+            title="View sale"
+            className="size-8 text-muted-foreground hover:bg-primary/10 hover:text-primary"
+            onClick={() => onView(sale)}
+          >
+            <Eye className="size-4" />
+          </Button>
+        ),
+      }),
     ],
   })

@@ -52,17 +52,27 @@ export function RefundCounter() {
     if (!sale) return []
     return sale.items
       .filter((i) => (quantities[i.id] ?? 0) > 0)
-      .map((i) => ({
-        saleItemId: i.id,
-        quantity: quantities[i.id] ?? 0,
-        // Uses unitPrice (see decision-point note in RefundItemRow).
-        amount: i.unitPrice * (quantities[i.id] ?? 0),
-      }))
+      .map((i) => {
+        const quantity = quantities[i.id] ?? 0
+        const netRefundableCents = Math.max(
+          0,
+          Math.round((i.netRefundableAmount ?? i.subtotal) * 100),
+        )
+        const amount =
+          i.quantity > 0
+            ? Math.round((netRefundableCents * quantity) / i.quantity) / 100
+            : 0
+        return { saleItemId: i.id, quantity, amount }
+      })
   }, [sale, quantities])
 
   const amount =
     Math.round(selectedItems.reduce((sum, i) => sum + i.amount, 0) * 100) / 100
-  const exceedsPaid = Boolean(sale && amount > sale.paidAmount)
+  const dueOffsetAmount = sale
+    ? Math.min(amount, Math.max(0, sale.dueAmount))
+    : 0
+  const cashPayoutAmount =
+    Math.round(Math.max(0, amount - dueOffsetAmount) * 100) / 100
 
   const handleSearch = async (query: string) => {
     dispatch({ type: "SEARCH_STARTED" })
@@ -80,11 +90,14 @@ export function RefundCounter() {
   }
 
   const handleSubmit = async () => {
-    const paymentEntries = getTenderPayments(payments)
+    const paymentEntries =
+      cashPayoutAmount > 0 ? getTenderPayments(payments) : []
     if (
       !sale ||
-      paymentEntries.length === 0 ||
-      Math.round(sumTenderAmounts(payments) * 100) !== Math.round(amount * 100)
+      (cashPayoutAmount > 0 &&
+        (paymentEntries.length === 0 ||
+          Math.round(sumTenderAmounts(payments) * 100) !==
+            Math.round(cashPayoutAmount * 100)))
     ) {
       return
     }
@@ -100,16 +113,25 @@ export function RefundCounter() {
             amount: itemAmount,
           })
         ),
-        method: paymentMethod,
+        method: cashPayoutAmount > 0 ? paymentMethod : "CASH",
         payments: paymentEntries,
         reason: reason.trim() || undefined,
       }).unwrap()
       const refund = response.data.refund
+      const cashPaidCents = (refund.payments ?? []).reduce(
+        (sum, payment) => sum + Math.round(Number(payment.amount) * 100),
+        0,
+      )
       navigate("/refund-receipt", {
         state: {
           refund: {
             id: refund.id,
             amount: Number(refund.amount),
+            appliedToDue:
+              Math.max(
+                0,
+                Math.round(Number(refund.amount) * 100) - cashPaidCents,
+              ) / 100,
             method: refund.method,
             payments: refund.payments ?? paymentEntries,
             createdAt: refund.createdAt,
@@ -121,6 +143,7 @@ export function RefundCounter() {
       dispatch({
         type: "SET_ERROR",
         error:
+          getRefundErrorMessage(error) ??
           "Couldn't process the refund. Check the connection and try again.",
       })
     }
@@ -239,11 +262,11 @@ export function RefundCounter() {
                   />
                   <RefundConfirmPanel
                     amount={amount}
+                    dueAmount={sale.dueAmount}
                     itemCount={selectedItems.length}
                     paymentMethod={paymentMethod}
                     payments={payments}
                     reason={reason}
-                    exceedsPaid={exceedsPaid}
                     isSubmitting={isSubmitting}
                     error={error}
                     onPaymentMethodChange={(method) =>
@@ -289,6 +312,59 @@ export function RefundCounter() {
 }
 
 function toRefundSale(sale: SaleByInvoice): Sale {
+  const itemValues = sale.items.map((item) => {
+    const unitPrice = toFiniteNumber(item.unitPrice)
+    const discount = toFiniteNumber(item.discount)
+    const subtotal = Number(item.subtotal)
+
+    return {
+      unitPrice,
+      discount,
+      subtotal: Number.isFinite(subtotal)
+        ? Math.max(0, subtotal)
+        : Math.max(0, unitPrice * item.quantity - discount),
+    }
+  })
+  const itemSubtotals = itemValues.map((item) => item.subtotal)
+  const subtotal = itemSubtotals.reduce((sum, itemSubtotal) => sum + itemSubtotal, 0)
+  const saleDiscount = Math.min(
+    Math.max(0, toFiniteNumber(sale.discount)),
+    subtotal,
+  )
+  const itemSubtotalCents = itemSubtotals.map((itemSubtotal) =>
+    Math.max(0, Math.round(itemSubtotal * 100)),
+  )
+  const subtotalCents = itemSubtotalCents.reduce(
+    (sum, itemSubtotal) => sum + itemSubtotal,
+    0,
+  )
+  const saleDiscountCents = Math.min(
+    Math.max(0, Math.round(saleDiscount * 100)),
+    subtotalCents,
+  )
+  const saleDiscountSharesCents = itemSubtotalCents.map((itemSubtotal) =>
+    subtotalCents > 0
+      ? Math.floor((saleDiscountCents * itemSubtotal) / subtotalCents)
+      : 0,
+  )
+  const discountRemainders = itemSubtotalCents
+    .map((itemSubtotal, index) => ({
+      index,
+      remainder:
+        subtotalCents > 0
+          ? (saleDiscountCents * itemSubtotal) % subtotalCents
+          : 0,
+    }))
+    .sort((a, b) => b.remainder - a.remainder || a.index - b.index)
+  let unallocatedDiscountCents =
+    saleDiscountCents -
+    saleDiscountSharesCents.reduce((sum, amount) => sum + amount, 0)
+  for (const { index } of discountRemainders) {
+    if (unallocatedDiscountCents === 0) break
+    saleDiscountSharesCents[index] += 1
+    unallocatedDiscountCents -= 1
+  }
+
   return {
     id: sale.id,
     invoiceNo: sale.invoiceNo,
@@ -298,20 +374,56 @@ function toRefundSale(sale: SaleByInvoice): Sale {
       phone: sale.customer?.phone ?? "—",
     },
     status: sale.status,
-    total: Number(sale.total),
-    paidAmount: Number(sale.paidAmount),
-    dueAmount: Number(sale.dueAmount),
+    total: toFiniteNumber(sale.total),
+    discount: saleDiscount,
+    paidAmount: toFiniteNumber(sale.paidAmount),
+    dueAmount: toFiniteNumber(sale.dueAmount),
     paymentStatus: sale.paymentStatus,
     payments: sale.payments,
     createdAt: sale.createdAt,
-    items: sale.items.map((item) => ({
-      ...item,
-      unitPrice: Number(item.unitPrice),
-      discount: Number(item.discount),
-      subtotal: Number(item.subtotal),
-      alreadyRefundedQty: item.alreadyRefundedQty ?? 0,
-    })),
+    items: sale.items.map((item, index) => {
+      const itemSubtotalCentsForItem = itemSubtotalCents[index]
+      const saleDiscountShareCents = saleDiscountSharesCents[index]
+      const saleDiscountShare = saleDiscountShareCents / 100
+      const netRefundableAmount =
+        Math.max(0, itemSubtotalCentsForItem - saleDiscountShareCents) / 100
+
+      return {
+        ...item,
+        unitPrice: itemValues[index].unitPrice,
+        discount: itemValues[index].discount,
+        subtotal: itemSubtotalCentsForItem / 100,
+        saleDiscountShare,
+        netRefundableAmount,
+        alreadyRefundedQty: item.alreadyRefundedQty ?? 0,
+      }
+    }),
   }
+}
+
+function toFiniteNumber(value: string | number | null | undefined): number {
+  const parsed = Number(value)
+  return Number.isFinite(parsed) ? parsed : 0
+}
+
+function getRefundErrorMessage(error: unknown): string | undefined {
+  if (typeof error !== "object" || error === null) return undefined
+
+  if (
+    "data" in error &&
+    typeof error.data === "object" &&
+    error.data !== null &&
+    "message" in error.data &&
+    typeof error.data.message === "string"
+  ) {
+    return error.data.message
+  }
+
+  if ("message" in error && typeof error.message === "string") {
+    return error.message
+  }
+
+  return undefined
 }
 
 function StepLabel({

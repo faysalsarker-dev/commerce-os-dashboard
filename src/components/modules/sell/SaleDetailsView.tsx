@@ -1,24 +1,29 @@
 import type { ReactNode } from "react"
+import { useMemo, useState } from "react"
+import { z } from "zod"
+import { CircleDollarSign, Package } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
 import { StatusBadge } from "@/components/ui/status-badge"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
+import { EntityFormDialog } from "@/components/modules/form/EntityFormDialog"
 import { formatCurrency } from "@/lib/formatCurrency"
-import { PAYMENT_METHOD_LABEL } from "@/types/data-types/payment.types"
-import { useGetSaleByInvoiceQuery } from "@/redux/features/sales/sales.api"
+import {
+  PAYMENT_METHOD_LABEL,
+  type PaymentMethod,
+} from "@/types/data-types/payment.types"
+import {
+  useCollectSalePaymentMutation,
+  useGetSaleByInvoiceQuery,
+} from "@/redux/features/sales/sales.api"
 import type {
+  CollectSalePaymentPayload,
   PaymentStatus,
   SaleByInvoice,
   SaleStatus,
 } from "@/types/data-types/sales/sales.types"
 import { SALE_CHANNEL_LABELS } from "@/types/data-types/sales/sales.types"
 import { getErrorMessage } from "@/utils/asyncHandler"
+import type { EntityFormConfig } from "@/types/form/form.types"
 
 const SALE_STATUS_VARIANT: Record<
   SaleStatus,
@@ -41,7 +46,91 @@ const PAYMENT_STATUS_VARIANT: Record<
   PARTIAL: "warning",
   PAID: "success",
   REFUNDED: "info",
-  PARTIALLY_REFUND: "info",
+  PARTIALLY_REFUNDED: "info",
+}
+
+const CHANNEL_DOT_CLASS: Record<keyof typeof SALE_CHANNEL_LABELS, string> = {
+  ONLINE: "bg-emerald-400",
+  OFFLINE: "bg-amber-400",
+  SOCIAL: "bg-violet-400",
+  FACEBOOK: "bg-blue-400",
+  INSTAGRAM: "bg-pink-400",
+  TIKTOK: "bg-slate-300",
+  WHATSAPP: "bg-green-400",
+  GOOGLE: "bg-sky-400",
+  YOUTUBE: "bg-red-400",
+  OTHER: "bg-primary-foreground/70",
+}
+
+const COLLECTABLE_PAYMENT_METHODS = [
+  "CASH",
+  "BKASH",
+  "NAGAD",
+  "ROCKET",
+  "CARD",
+  "BANK_TRANSFER",
+] as const satisfies readonly Exclude<PaymentMethod, "MIX">[]
+
+const collectSalePaymentSchema = z.object({
+  amount: z.number().positive("Enter an amount greater than zero."),
+  method: z.enum(COLLECTABLE_PAYMENT_METHODS),
+  reference: z
+    .string()
+    .trim()
+    .max(120, "Reference must be 120 characters or fewer.")
+    .optional()
+    .or(z.literal("")),
+  notes: z
+    .string()
+    .trim()
+    .max(500, "Notes must be 500 characters or fewer.")
+    .optional()
+    .or(z.literal("")),
+})
+
+type CollectSalePaymentFormValues = z.infer<typeof collectSalePaymentSchema>
+
+function createCollectSalePaymentFormConfig(
+  dueAmount: number
+): EntityFormConfig<CollectSalePaymentFormValues> {
+  return [
+    {
+      name: "amount",
+      label: "Amount received",
+      kind: "number",
+      min: 0.01,
+      max: dueAmount,
+      step: 0.01,
+      prefix: "$",
+      description: `Outstanding balance: ${formatAmount(dueAmount)}`,
+      colSpan: 2,
+    },
+    {
+      name: "method",
+      label: "Payment method",
+      kind: "select",
+      placeholder: "Choose how the customer paid",
+      options: COLLECTABLE_PAYMENT_METHODS.map((method) => ({
+        value: method,
+        label: PAYMENT_METHOD_LABEL[method],
+      })),
+      colSpan: 2,
+    },
+    {
+      name: "reference",
+      label: "Reference",
+      kind: "text",
+      placeholder: "Transaction ID (optional)",
+      description: "Useful for transfers and digital payments.",
+    },
+    {
+      name: "notes",
+      label: "Notes",
+      kind: "textarea",
+      placeholder: "Add payment notes (optional)",
+      colSpan: 2,
+    },
+  ]
 }
 
 export function SaleDetailsView({ invoiceNo }: { invoiceNo: string }) {
@@ -216,6 +305,7 @@ function ReceiptAmountRow({
 function SaleInvoice({ detail }: { detail: SaleByInvoice }) {
   const dueAmount = Number(detail.dueAmount)
   const refundedAmount = Number(detail.refundedAmount ?? 0)
+  const [isCollectPaymentOpen, setIsCollectPaymentOpen] = useState(false)
   const attribution = [
     ["Source", detail.utmSource],
     ["Medium", detail.utmMedium],
@@ -223,7 +313,6 @@ function SaleInvoice({ detail }: { detail: SaleByInvoice }) {
     ["Content", detail.utmContent],
     ["Term", detail.utmTerm],
   ] as const
-
   return (
     <article className="mx-auto w-full max-w-5xl overflow-hidden rounded-2xl border border-border bg-card text-card-foreground shadow-sm">
       <header className="bg-primary px-5 py-6 text-primary-foreground sm:px-8">
@@ -240,11 +329,15 @@ function SaleInvoice({ detail }: { detail: SaleByInvoice }) {
             </p>
           </div>
           {detail.channel ? (
-            <div className="text-left sm:text-right">
-              <p className="text-[11px] tracking-wide uppercase opacity-70">
+            <div className="rounded-xl border border-primary-foreground/20 bg-primary-foreground/10 px-4 py-3 text-left">
+              <p className="text-[11px] font-medium tracking-wide uppercase opacity-75">
                 Sales channel
               </p>
-              <p className="mt-1 font-medium">
+              <p className="mt-1 flex items-center gap-2 font-semibold">
+                <span
+                  aria-hidden="true"
+                  className={`size-2 rounded-full ${CHANNEL_DOT_CLASS[detail.channel]}`}
+                />
                 {SALE_CHANNEL_LABELS[detail.channel]}
               </p>
             </div>
@@ -311,85 +404,125 @@ function SaleInvoice({ detail }: { detail: SaleByInvoice }) {
             </span>
           </div>
 
-          <div className="overflow-hidden rounded-xl border border-border/70">
-            <div className="overflow-x-auto">
-              <Table className="min-w-180">
-                <TableHeader>
-                  <TableRow className="bg-muted/40 hover:bg-muted/40">
-                    <TableHead className="w-[40%]">Product</TableHead>
-                    <TableHead className="text-right">Unit price</TableHead>
-                    <TableHead className="text-right">Qty</TableHead>
-                    <TableHead className="text-right">Discount</TableHead>
-                    <TableHead className="text-right">Amount</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {detail.items.map((item) => (
-                    <TableRow key={item.id}>
-                      <TableCell>
-                        <div className="min-w-0 space-y-1">
-                          <p className="font-medium">{item.productName}</p>
-                          <p className="text-xs text-muted-foreground">
+          {detail.items.length ? (
+            <div className="space-y-3">
+              {detail.items.map((item) => {
+                const imageUrl = item.variant?.productColor?.images?.[0]
+                const unitPrice = Number(item.unitPrice)
+                const discount = Number(item.discount)
+                const lineTotalBeforeDiscount = unitPrice * item.quantity
+
+                return (
+                  <article
+                    key={item.id}
+                    className="flex min-w-0 flex-col gap-4 rounded-xl border border-border/70 bg-card p-3 sm:flex-row sm:p-4"
+                  >
+                    {imageUrl ? (
+                      <img
+                        src={imageUrl}
+                        alt={item.productName}
+                        className="size-20 shrink-0 rounded-lg border border-border/70 bg-muted object-cover"
+                        loading="lazy"
+                      />
+                    ) : (
+                      <div
+                        aria-hidden="true"
+                        className="flex size-20 shrink-0 items-center justify-center rounded-lg border border-border/70 bg-muted text-muted-foreground"
+                      >
+                        <Package className="size-7" />
+                      </div>
+                    )}
+
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <h4 className="font-semibold">{item.productName}</h4>
+                          <p className="mt-1 break-all text-xs text-muted-foreground">
                             SKU: {item.sku}
                           </p>
-                          <div className="flex flex-wrap gap-1.5 pt-1">
-                            {item.variant?.productColor ? (
-                              <Badge variant="outline" className="gap-1.5">
-                                <span
-                                  aria-hidden="true"
-                                  className="size-2.5 rounded-full border border-border"
-                                  style={{
-                                    backgroundColor:
-                                      item.variant.productColor.colorHex ??
-                                      undefined,
-                                  }}
-                                />
-                                {item.variant.productColor.colorName}
-                              </Badge>
-                            ) : null}
-                            {item.variant?.size?.size ? (
-                              <Badge variant="outline">
-                                Size {item.variant.size.size}
-                              </Badge>
-                            ) : null}
-                            {item.alreadyRefundedQty ? (
-                              <Badge variant="secondary">
-                                {item.alreadyRefundedQty} refunded
-                              </Badge>
-                            ) : null}
-                          </div>
                         </div>
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums">
-                        {formatAmount(item.unitPrice)}
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums">
-                        {item.quantity}
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums">
-                        {Number(item.discount) > 0
-                          ? `−${formatAmount(item.discount)}`
-                          : "—"}
-                      </TableCell>
-                      <TableCell className="text-right font-semibold tabular-nums">
-                        {formatAmount(item.subtotal)}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                  {!detail.items.length ? (
-                    <TableRow>
-                      <TableCell
-                        colSpan={5}
-                        className="py-8 text-center text-muted-foreground"
-                      >
-                        No items are available for this invoice.
-                      </TableCell>
-                    </TableRow>
-                  ) : null}
-                </TableBody>
-              </Table>
+                        {item.alreadyRefundedQty ? (
+                          <Badge variant="secondary">
+                            {item.alreadyRefundedQty} refunded
+                          </Badge>
+                        ) : null}
+                      </div>
+
+                      <div className="mt-3 flex flex-wrap gap-1.5">
+                        {item.variant?.productColor ? (
+                          <Badge variant="outline" className="gap-1.5">
+                            <span
+                              aria-hidden="true"
+                              className="size-2.5 rounded-full border border-border"
+                              style={{
+                                backgroundColor:
+                                  item.variant.productColor.colorHex ??
+                                  undefined,
+                              }}
+                            />
+                            {item.variant.productColor.colorName}
+                          </Badge>
+                        ) : null}
+                        {item.variant?.size?.size ? (
+                          <Badge variant="outline">
+                            Size {item.variant.size.size}
+                          </Badge>
+                        ) : null}
+                      </div>
+
+                      <dl className="mt-4 grid grid-cols-2 gap-3 border-t border-border/70 pt-3 sm:grid-cols-4">
+                        <div>
+                          <dt className="text-xs text-muted-foreground">
+                            Unit price
+                          </dt>
+                          <dd className="mt-1 font-medium tabular-nums">
+                            {formatAmount(item.unitPrice)}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-xs text-muted-foreground">
+                            Quantity
+                          </dt>
+                          <dd className="mt-1 font-medium tabular-nums">
+                            {item.quantity}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-xs text-muted-foreground">
+                            Discount
+                          </dt>
+                          <dd className="mt-1 font-medium tabular-nums">
+                            {discount > 0 ? `−${formatAmount(discount)}` : "—"}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-xs font-medium text-muted-foreground">
+                            Customer pays
+                          </dt>
+                          <dd className="mt-1 font-semibold tabular-nums">
+                            {discount > 0 ? (
+                              <>
+                                <span className="mr-2 text-xs font-normal text-muted-foreground line-through">
+                                  {formatAmount(lineTotalBeforeDiscount)}
+                                </span>
+                                {formatAmount(item.subtotal)}
+                              </>
+                            ) : (
+                              formatAmount(item.subtotal)
+                            )}
+                          </dd>
+                        </div>
+                      </dl>
+                    </div>
+                  </article>
+                )
+              })}
             </div>
-          </div>
+          ) : (
+            <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">
+              No items are available for this invoice.
+            </p>
+          )}
         </section>
 
         <section className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
@@ -458,13 +591,49 @@ function SaleInvoice({ detail }: { detail: SaleByInvoice }) {
               />
               <AmountRow label="Paid" value={formatAmount(detail.paidAmount)} />
               {dueAmount > 0 ? (
-                <div className="rounded-lg border border-warning/40 bg-warning/10 p-3">
-                  <AmountRow label="Balance due" value={formatAmount(dueAmount)} emphasized />
+                <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4">
+                  <div className="flex items-start justify-between gap-4">
+                    <div>
+                      <p className="font-semibold text-amber-800 dark:text-amber-300">
+                        Balance due
+                      </p>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        Remaining amount to collect
+                      </p>
+                    </div>
+                    <p className="shrink-0 text-xl font-bold tracking-tight text-amber-800 tabular-nums dark:text-amber-300">
+                      {formatAmount(dueAmount)}
+                    </p>
+                  </div>
                   {detail.dueDate ? (
-                    <p className="mt-1 text-xs text-muted-foreground">
+                    <p className="mt-3 border-t border-amber-500/20 pt-2 text-xs text-muted-foreground">
                       Due by {formatDate(detail.dueDate)}
                     </p>
                   ) : null}
+                  <div className="mt-4 flex justify-end border-t border-amber-500/20 pt-3">
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => setIsCollectPaymentOpen(true)}
+                    >
+                      <CircleDollarSign className="size-4" />
+                      Record payment
+                    </Button>
+                  </div>
+                </div>
+              ) : dueAmount === 0 ? (
+                <div className="flex items-center justify-between gap-4 rounded-xl border border-emerald-500/25 bg-emerald-500/5 p-4">
+                  <div>
+                    <p className="font-semibold text-emerald-800 dark:text-emerald-300">
+                      Paid in full
+                    </p>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      No balance remaining
+                    </p>
+                  </div>
+                  <p className="shrink-0 font-bold text-emerald-800 tabular-nums dark:text-emerald-300">
+                    {formatAmount(dueAmount)}
+                  </p>
                 </div>
               ) : (
                 <AmountRow label="Balance due" value={formatAmount(dueAmount)} />
@@ -507,7 +676,76 @@ function SaleInvoice({ detail }: { detail: SaleByInvoice }) {
           Invoice {detail.invoiceNo} · Created {formatDateTime(detail.createdAt)}
         </footer>
       </div>
+      <CollectSalePaymentDialog
+        open={isCollectPaymentOpen}
+        onOpenChange={setIsCollectPaymentOpen}
+        invoiceNo={detail.invoiceNo}
+        dueAmount={dueAmount}
+      />
     </article>
+  )
+}
+
+function CollectSalePaymentDialog({
+  open,
+  onOpenChange,
+  invoiceNo,
+  dueAmount,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  invoiceNo: string
+  dueAmount: number
+}) {
+  const [collectSalePayment] = useCollectSalePaymentMutation()
+  const schema = useMemo(
+    () =>
+      collectSalePaymentSchema.refine(
+        ({ amount }) =>
+          Math.round(amount * 100) <= Math.round(dueAmount * 100),
+        {
+          message: `Payment cannot exceed the outstanding balance of ${formatAmount(dueAmount)}.`,
+          path: ["amount"],
+        }
+      ),
+    [dueAmount]
+  )
+  const config = useMemo(
+    () => createCollectSalePaymentFormConfig(dueAmount),
+    [dueAmount]
+  )
+  const defaultValues = useMemo(
+    () => ({
+      amount: Math.round(dueAmount * 100) / 100,
+      method: "CASH" as const,
+    }),
+    [dueAmount]
+  )
+
+  const handleSubmit = async (values: CollectSalePaymentFormValues) => {
+    const payload: CollectSalePaymentPayload = {
+      invoiceNo,
+      amount: Math.round(values.amount * 100) / 100,
+      method: values.method,
+      ...(values.reference ? { reference: values.reference } : {}),
+      ...(values.notes ? { notes: values.notes } : {}),
+    }
+
+    await collectSalePayment(payload).unwrap()
+  }
+
+  return (
+    <EntityFormDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Record payment"
+      description={`Record a payment toward invoice ${invoiceNo}. Outstanding balance: ${formatAmount(dueAmount)}.`}
+      schema={schema}
+      config={config}
+      defaultValues={defaultValues}
+      submitLabel="Save payment"
+      onSubmit={handleSubmit}
+    />
   )
 }
 

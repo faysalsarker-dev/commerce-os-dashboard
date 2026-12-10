@@ -1,4 +1,5 @@
 import type { PaymentEntry, PaymentMethod } from "@/types/data-types/payment.types"
+import type { PaymentStatus as SalePaymentStatus } from "@/types/data-types/sales/sales.types"
 
 export type SaleStatus =
   | "DRAFT"
@@ -9,8 +10,7 @@ export type SaleStatus =
   | "RETURNED"
   | "CANCELLED"
 
-export type PaymentStatus =
-  "UNPAID" | "PAID" | "PARTIAL" | "DUE" | "REFUNDED" | "PARTIALLY_REFUNDED"
+export type PaymentStatus = SalePaymentStatus
 
 export type RefundMethod = PaymentMethod
 
@@ -24,7 +24,17 @@ export interface SaleItem {
   quantity: number
   discount: number
   subtotal: number
+  saleDiscountShare?: number
+  netRefundableAmount?: number
   alreadyRefundedQty: number
+  variant?: {
+    size?: { size: string } | null
+    productColor?: {
+      colorName: string
+      colorHex: string | null
+      images?: string[]
+    } | null
+  } | null
 }
 
 export interface Sale {
@@ -34,6 +44,7 @@ export interface Sale {
   customer: { name: string; phone: string }
   status: SaleStatus
   total: number
+  discount: number
   paidAmount: number
   dueAmount: number
   paymentStatus: PaymentStatus
@@ -45,6 +56,7 @@ export interface Sale {
 export interface RefundResult {
   id: string
   amount: number
+  appliedToDue?: number
   method: RefundMethod
   payments: PaymentEntry[]
   createdAt: string

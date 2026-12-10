@@ -9,6 +9,8 @@ import type {
   ScanProductPayload,
   RehydrateCartPayload,
   RehydrateCartData,
+  CollectSalePaymentPayload,
+  CollectSalePaymentResult,
 } from "@/types/data-types/sales/sales.types"
 import type { ApiResponse } from "@/types/shared"
 
@@ -60,12 +62,39 @@ export const salesApi = baseApi.injectEndpoints({
       ],
     }),
 
+    collectSalePayment: builder.mutation<
+      ApiResponse<CollectSalePaymentResult>,
+      CollectSalePaymentPayload
+    >({
+      query: ({ invoiceNo, ...data }) => ({
+        url: `${BASE_URL}/invoice/${encodeURIComponent(invoiceNo)}/payments`,
+        method: "POST",
+        data,
+      }),
+      invalidatesTags: (result, error, { invoiceNo }) =>
+        error
+          ? []
+          : [
+              { type: "SALES", id: invoiceNo },
+              { type: "SALES", id: "LIST" },
+              { type: "CUSTOMER", id: "LIST" },
+              ...(result?.data.customer
+                ? [{ type: "CUSTOMER" as const, id: result.data.customer.id }]
+                : []),
+              { type: "CAMPAIGN", id: "REPORT" },
+              { type: "FINANCE", id: "REPORT" },
+            ],
+    }),
+
     getSaleByInvoice: builder.query<ApiResponse<SaleByInvoice>, string>({
       query: (invoiceNumber) => ({
-        url: `${BASE_URL}/invoice/${invoiceNumber}`,
+        url: `${BASE_URL}/invoice/${encodeURIComponent(invoiceNumber)}`,
         method: "GET",
       }),
-      providesTags: ["SALES" as const, { type: "SALES" as const, id: "LIST" }],
+      providesTags: (_result, _error, invoiceNumber) => [
+        { type: "SALES", id: invoiceNumber },
+        { type: "SALES", id: "LIST" },
+      ],
     }),
     /**
      * Sales History
@@ -99,6 +128,7 @@ export const {
   useScanProductMutation,
   useRehydrateCartMutation,
   useCheckoutMutation,
+  useCollectSalePaymentMutation,
   useGetSalesHistoryQuery,
   useLazyGetSalesHistoryQuery,
   useGetSaleByInvoiceQuery,

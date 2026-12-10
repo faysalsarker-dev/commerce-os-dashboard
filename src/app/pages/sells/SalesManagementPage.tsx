@@ -53,7 +53,7 @@ export default function SalesManagementPage() {
       <PageHeader
         title={SALES_PAGE_CONFIG.title}
         description={SALES_PAGE_CONFIG.description}
-     noAction
+        noAction
       />
 
       <FilterBar filter={filter} filters={SALES_FILTER_CONFIG} />
@@ -72,9 +72,6 @@ export default function SalesManagementPage() {
           data={sales}
           isLoading={isLoading || isFetching}
           getRowId={(sale) => sale.saleId}
-          onRowClick={(sale) =>
-            navigate(`/app/sell/${encodeURIComponent(sale.invoiceNo)}`)
-          }
           pagination={filter.tableState}
           onPaginationChange={filter.onTableStateChange}
           meta={response?.meta}

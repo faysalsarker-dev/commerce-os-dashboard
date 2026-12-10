@@ -27,6 +27,7 @@ export function RefundSuccess({ result, onReset, onPrint }: RefundSuccessProps) 
       </motion.div>
 
       <h2 className="mt-4 text-lg font-semibold text-foreground">Refund processed</h2>
+      <p className="mt-1 text-xs text-muted-foreground">Returned item value</p>
       <p className="numeric mt-1 text-3xl font-semibold text-foreground">
         {formatCurrency(result.amount)}
       </p>
@@ -35,8 +36,18 @@ export function RefundSuccess({ result, onReset, onPrint }: RefundSuccessProps) 
         <Row label="Refund ID" value={result.id} />
         <Row
           label="Method"
-          value={PAYMENT_METHOD_LABEL[result.method] ?? result.method}
+          value={
+            result.payments.length > 0
+              ? PAYMENT_METHOD_LABEL[result.method] ?? result.method
+              : "No cash payout"
+          }
         />
+        {result.appliedToDue ? (
+          <Row
+            label="Applied to outstanding due"
+            value={formatCurrency(result.appliedToDue)}
+          />
+        ) : null}
         {result.payments.map((payment, index) => (
           <Row
             key={`${payment.method}-${index}`}

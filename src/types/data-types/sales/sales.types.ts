@@ -85,6 +85,7 @@ export interface SaleByInvoiceItem {
     productColor?: {
       colorName: string
       colorHex: string | null
+      images?: string[]
     } | null
   } | null
 }
@@ -133,6 +134,34 @@ export interface SaleByInvoice {
   utmTerm?: string | null
 }
 
+export interface CollectSalePaymentPayload {
+  invoiceNo: string
+  amount: number
+  method: Exclude<PaymentMethod, "MIX">
+  reference?: string
+  notes?: string
+}
+
+export interface CollectSalePaymentResult {
+  payment: PaymentEntry & {
+    id: string
+    saleId: string
+    receivedById: string | null
+    paidAt: string
+    notes: string | null
+    createdAt: string
+  }
+  sale: {
+    id: string
+    invoiceNo: string
+    paidAmount: number
+    dueAmount: number
+    dueDate: string | null
+    paymentStatus: PaymentStatus
+  }
+  customer: { id: string; totalDue: number } | null
+}
+
 // ---- Payment method must match your Prisma enum exactly — no free-form string escape hatch ----
 export type { PaymentMethod };
 
@@ -172,7 +201,7 @@ export type SaleStatus =
   | "PARTIALLY_RETURNED"
   | "RETURNED"
 export type PaymentStatus =
-  "UNPAID" | "PARTIAL" | "PAID" | "REFUNDED" | "PARTIALLY_REFUND"
+  "UNPAID" | "PARTIAL" | "PAID" | "REFUNDED" | "PARTIALLY_REFUNDED"
 
 export interface CheckoutItemPayload {
   variantId: string // required, not optional — backend has no productId fallback path

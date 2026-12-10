@@ -634,6 +634,7 @@ function toRefundSale(sale: SaleByInvoice): Sale {
     },
     status: sale.status,
     total: Number(sale.total),
+    discount: Number(sale.discount),
     paidAmount: Number(sale.paidAmount),
     dueAmount: Number(sale.dueAmount),
     paymentStatus: sale.paymentStatus,
