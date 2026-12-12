@@ -27,7 +27,7 @@ import {
   REFUND_PAGE_CONFIG,
   REFUND_SORT_OPTIONS,
 } from "./refund-management.config"
-import RefundDetailsDialog from "./RefundDetailsDialog"
+import RefundDetailsDialog from "@/components/modules/refund/RefundDetailsDialog"
 
 
 export default function RefundManagementPage() {

@@ -11,6 +11,7 @@ import { PageContainer } from "@/components/shared/common"
 import { PageHeader } from "@/components/modules/Products/PageHeader"
 import { SaleSearch } from "@/components/modules/refund/SaleSearch"
 import { SaleSummaryCard } from "@/components/modules/refund/SaleSummaryCard"
+import RefundDetailsDialog from "@/components/modules/refund/RefundDetailsDialog"
 import type { Sale } from "@/components/modules/refund/types"
 import {
   Badge,
@@ -32,9 +33,16 @@ import {
   useLazyGetSaleByInvoiceQuery,
 } from "@/redux/hooks"
 import type { Product } from "@/types/data-types/product/product.types"
-import type { Exchange } from "@/types/data-types/refund/refund.types"
+import type {
+  CreateExchangeResponse,
+  Exchange,
+} from "@/types/data-types/refund/refund.types"
 import type { Refund } from "@/types/data-types/refund/refund.types"
 import type { SaleByInvoice } from "@/types/data-types/sales/sales.types"
+import {
+  TENDER_METHODS,
+  type TenderMethod,
+} from "@/types/data-types/payment.types"
 import { formatCurrency } from "@/lib/formatCurrency"
 import { getErrorMessage } from "@/utils/asyncHandler"
 import { toast } from "sonner"
@@ -52,6 +60,9 @@ interface ReplacementOption {
 export default function ExchangeCounter() {
   const navigate = useNavigate()
   const [sale, setSale] = useState<SaleByInvoice | null>(null)
+  const [selectedRefund, setSelectedRefund] = useState<Refund | null>(null)
+  const [completedExchange, setCompletedExchange] =
+    useState<CreateExchangeResponse | null>(null)
   const [searchError, setSearchError] = useState<string | null>(null)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [quantities, setQuantities] = useState<Record<string, number>>({})
@@ -61,6 +72,16 @@ export default function ExchangeCounter() {
   const [reason, setReason] = useState("")
   const [productSearch, setProductSearch] = useState("")
   const [debouncedProductSearch, setDebouncedProductSearch] = useState("")
+  const [isFullPayment, setIsFullPayment] = useState(true)
+  const [replacementPaymentMethod, setReplacementPaymentMethod] = useState<
+    TenderMethod | ""
+  >("")
+  const [replacementPaymentReference, setReplacementPaymentReference] =
+    useState("")
+  const [partialPaymentAmount, setPartialPaymentAmount] = useState("")
+  const [dueDate, setDueDate] = useState("")
+  const [refundMethod, setRefundMethod] = useState<TenderMethod | "">("")
+  const [refundReference, setRefundReference] = useState("")
 
   const [getSaleByInvoice, { isFetching: isSearching }] =
     useLazyGetSaleByInvoiceQuery()
@@ -110,6 +131,13 @@ export default function ExchangeCounter() {
     () => flattenProducts(productsResponse?.data ?? []),
     [productsResponse?.data]
   )
+  const netRefundableCentsByItem = useMemo(
+    () =>
+      sale
+        ? getNetRefundableCentsByItem(sale.items, Number(sale.discount))
+        : new Map<string, number>(),
+    [sale]
+  )
 
   const eligibleItems =
     sale?.items.filter(
@@ -128,12 +156,91 @@ export default function ExchangeCounter() {
           "Unable to load previous refunds or exchanges for this sale."
         )
       : null
+  const returnAmountCents = selectedItems.reduce(
+    (total, item) =>
+      total +
+      getSelectedReturnValueCents(
+        item,
+        quantities[item.id] ?? 0,
+        processedQuantities[item.id] ?? 0,
+        netRefundableCentsByItem.get(item.id) ?? 0
+      ),
+    0
+  )
+  const replacementTotalCents = selectedItems.reduce((total, item) => {
+    const replacement = replacements[item.id]
+    return (
+      total +
+      (replacement
+        ? Math.round(replacement.price * 100) * quantities[item.id]
+        : 0)
+    )
+  }, 0)
+  const originalDueCents = Math.max(
+    0,
+    Math.round(Number(sale?.dueAmount ?? 0) * 100)
+  )
+  const dueOffsetCents = Math.min(returnAmountCents, originalDueCents)
+  const refundPayoutCents = Math.max(0, returnAmountCents - dueOffsetCents)
+  const parsedPartialPayment = Number(partialPaymentAmount)
+  const partialPaymentCents =
+    partialPaymentAmount.trim() && Number.isFinite(parsedPartialPayment)
+      ? Math.round(parsedPartialPayment * 100)
+      : 0
+  const replacementPaidCents = isFullPayment
+    ? replacementTotalCents
+    : partialPaymentCents
+  const replacementDueCents = Math.max(
+    0,
+    replacementTotalCents - replacementPaidCents
+  )
+  const originalDueAfterExchangeCents = Math.max(
+    0,
+    originalDueCents - dueOffsetCents
+  )
+  const projectedCustomerDueCents = Math.max(
+    0,
+    Math.max(0, Math.round(Number(sale?.customer?.totalDue ?? 0) * 100)) -
+      dueOffsetCents +
+      replacementDueCents
+  )
+  const replacementTenderRequired = isFullPayment || partialPaymentCents > 0
+  const isPaymentAmountValid =
+    isFullPayment ||
+    (Number.isFinite(parsedPartialPayment) &&
+      partialPaymentCents >= 0 &&
+      partialPaymentCents <= replacementTotalCents)
+  const needsCustomerForDue = replacementDueCents > 0 && !sale?.customerId
+  const needsCustomerForOriginalOffset = dueOffsetCents > 0 && !sale?.customerId
+  const hasInsufficientReplacementStock = selectedItems.some((item) => {
+    const replacement = replacements[item.id]
+    return (
+      !replacement ||
+      getAvailableStock(replacement.id, item.id, replacements, quantities) <
+        quantities[item.id]
+    )
+  })
+  const canSubmitSettlement =
+    isPaymentAmountValid &&
+    (!replacementTenderRequired || Boolean(replacementPaymentMethod)) &&
+    (refundPayoutCents === 0 || Boolean(refundMethod)) &&
+    !needsCustomerForDue &&
+    !needsCustomerForOriginalOffset &&
+    !hasInsufficientReplacementStock
 
   const handleSearch = async (invoiceNo: string) => {
     setSale(null)
+    setCompletedExchange(null)
     setQuantities({})
     setReplacements({})
     setReason("")
+    setIsFullPayment(true)
+    setReplacementPaymentMethod("")
+    setReplacementPaymentReference("")
+    setPartialPaymentAmount("")
+    setDueDate("")
+    setRefundMethod("")
+    setRefundReference("")
     setSubmitError(null)
     setSearchError(null)
 
@@ -194,29 +301,70 @@ export default function ExchangeCounter() {
       !canExchangeSale ||
       isLoadingHistory ||
       selectedItems.length === 0 ||
-      selectedItems.some((item) => !replacements[item.id])
+      selectedItems.some((item) => !replacements[item.id]) ||
+      !canSubmitSettlement
     ) {
       return
     }
 
     setSubmitError(null)
     try {
-      await createExchange({
+      const replacementPayments =
+        replacementTenderRequired &&
+        replacementPaidCents > 0 &&
+        replacementPaymentMethod
+          ? [
+              {
+                method: replacementPaymentMethod,
+                amount: replacementPaidCents / 100,
+                ...(replacementPaymentReference.trim()
+                  ? { reference: replacementPaymentReference.trim() }
+                  : {}),
+              },
+            ]
+          : undefined
+      const response = await createExchange({
         saleId: sale.id,
         reason: reason.trim() || undefined,
+        isFullPayment,
+        ...(replacementPayments ? { payments: replacementPayments } : {}),
+        ...(isFullPayment && replacementPaymentMethod && !replacementPayments
+          ? { paymentMethod: replacementPaymentMethod }
+          : {}),
+        ...(replacementDueCents > 0 && dueDate
+          ? { dueDate: new Date(`${dueDate}T00:00:00`).toISOString() }
+          : {}),
+        ...(refundPayoutCents > 0 && refundMethod
+          ? {
+              refundMethod,
+              ...(refundReference.trim()
+                ? { refundReference: refundReference.trim() }
+                : {}),
+            }
+          : {}),
         items: selectedItems.map((item) => ({
           saleItemId: item.id,
           replacementVariantId: replacements[item.id].id,
           quantity: quantities[item.id],
         })),
       }).unwrap()
-      toast.success("Exchange completed")
+      setCompletedExchange(response.data)
+      toast.success(
+        `Exchange completed. Replacement invoice ${response.data.replacementSale.invoiceNo}`
+      )
       setSale(null)
       setQuantities({})
       setReplacements({})
       setReason("")
       setProductSearch("")
       setDebouncedProductSearch("")
+      setIsFullPayment(true)
+      setReplacementPaymentMethod("")
+      setReplacementPaymentReference("")
+      setPartialPaymentAmount("")
+      setDueDate("")
+      setRefundMethod("")
+      setRefundReference("")
     } catch (error) {
       const message = getErrorMessage(error, "Unable to process this exchange.")
       setSubmitError(message)
@@ -230,7 +378,7 @@ export default function ExchangeCounter() {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <PageHeader
             title="Exchange products"
-            description="Find a completed sale, select the returned items, and choose equal-value replacements."
+            description="Return eligible items and create a linked replacement sale, with each balance settled separately."
           />
           <Button
             type="button"
@@ -261,8 +409,76 @@ export default function ExchangeCounter() {
               )}
             </Notice>
           ) : null}
-          {sale ? <SaleSummaryCard sale={toRefundSale(sale)} /> : null}
+          {sale ? (
+            <SaleSummaryCard
+              sale={toRefundSale(sale)}
+              onViewRefund={setSelectedRefund}
+            />
+          ) : null}
         </Card>
+
+        {completedExchange ? (
+          <Card className="space-y-3 border-primary/20 p-4">
+            <StepLabel index={4} title="Exchange completed" />
+            <p className="text-sm text-muted-foreground">
+              Original invoice {completedExchange.sale.invoiceNo} was updated.
+              Replacement invoice{" "}
+              <span className="font-semibold text-foreground">
+                {completedExchange.replacementSale.invoiceNo}
+              </span>{" "}
+              was created.
+            </p>
+            <div className="space-y-2 border-t border-border pt-3 text-sm">
+              <MoneyRow
+                label="Return credit"
+                cents={Math.round(
+                  Number(completedExchange.exchange.returnAmount ?? 0) * 100
+                )}
+              />
+              <MoneyRow
+                label="Applied to original invoice due"
+                cents={
+                  -Math.round(
+                    Number(completedExchange.exchange.dueOffsetAmount ?? 0) *
+                      100
+                  )
+                }
+              />
+              <MoneyRow
+                label="Refund payout"
+                cents={Math.round(
+                  Number(completedExchange.exchange.payoutAmount ?? 0) * 100
+                )}
+              />
+              <MoneyRow
+                label="Original invoice due after exchange"
+                cents={Math.round(
+                  Number(completedExchange.sale.dueAmount) * 100
+                )}
+              />
+              <MoneyRow
+                label="Replacement sale total"
+                cents={Math.round(
+                  Number(completedExchange.replacementSale.total) * 100
+                )}
+                strong
+              />
+              <MoneyRow
+                label="Replacement sale paid"
+                cents={Math.round(
+                  Number(completedExchange.replacementSale.paidAmount) * 100
+                )}
+              />
+              <MoneyRow
+                label="Replacement sale due"
+                cents={Math.round(
+                  Number(completedExchange.replacementSale.dueAmount) * 100
+                )}
+                strong
+              />
+            </div>
+          </Card>
+        ) : null}
 
         {sale ? (
           <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
@@ -320,16 +536,20 @@ export default function ExchangeCounter() {
                         processedQuantities
                       )
                       const requestedQuantity = quantities[item.id] ?? 0
-                      const originalUnitPrice =
-                        Number(item.subtotal) / item.quantity
                       const options = getOptionsForSaleItem(
                         item.id,
                         sale.items,
                         replacementOptions,
                         replacements,
-                        quantities,
-                        originalUnitPrice
+                        quantities
                       )
+                      const selectedReturnValueCents =
+                        getSelectedReturnValueCents(
+                          item,
+                          requestedQuantity,
+                          processedQuantities[item.id] ?? 0,
+                          netRefundableCentsByItem.get(item.id) ?? 0
+                        )
                       const selectedReplacement = replacements[item.id]
                       const displayOptions =
                         selectedReplacement &&
@@ -350,13 +570,24 @@ export default function ExchangeCounter() {
                                 {item.productName}
                               </p>
                               <p className="text-xs text-muted-foreground">
-                                SKU {item.sku} · Original unit value{" "}
-                                {formatCurrency(originalUnitPrice)}
+                                SKU {item.sku} · Net return value for this line{" "}
+                                {formatCurrency(
+                                  (netRefundableCentsByItem.get(item.id) ?? 0) /
+                                    100
+                                )}
                               </p>
                               <p className="mt-1 text-xs text-muted-foreground">
                                 {remaining} of {item.quantity} unit(s) remain
                                 eligible
                               </p>
+                              {requestedQuantity > 0 ? (
+                                <p className="mt-1 text-sm font-medium">
+                                  Return credit for {requestedQuantity}:{" "}
+                                  {formatCurrency(
+                                    selectedReturnValueCents / 100
+                                  )}
+                                </p>
+                              ) : null}
                             </div>
                             <label className="space-y-1 text-xs text-muted-foreground">
                               Quantity
@@ -388,9 +619,11 @@ export default function ExchangeCounter() {
                               </label>
                               <Select
                                 value={selectedReplacement?.id ?? ""}
-                                onValueChange={(variantId) =>
-                                  handleReplacementChange(item.id, variantId)
-                                }
+                                onValueChange={(variantId) => {
+                                  if (variantId) {
+                                    handleReplacementChange(item.id, variantId)
+                                  }
+                                }}
                                 disabled={
                                   !canExchangeSale ||
                                   isLoadingHistory ||
@@ -401,7 +634,7 @@ export default function ExchangeCounter() {
                                   id={`replacement-${item.id}`}
                                   className="w-full"
                                 >
-                                  <SelectValue placeholder="Choose an equal-value replacement" />
+                                  <SelectValue placeholder="Choose a replacement variant" />
                                 </SelectTrigger>
                                 <SelectContent>
                                   {displayOptions.length ? (
@@ -413,17 +646,17 @@ export default function ExchangeCounter() {
                                         {formatReplacementLabel(option)}
                                       </SelectItem>
                                     ))
-                                  ) : (
+                                  ) : completedExchange ? null : (
                                     <SelectItem value="no-match" disabled>
-                                      No in-stock equal-value variants found
+                                      No in-stock replacement variants found
                                     </SelectItem>
                                   )}
                                 </SelectContent>
                               </Select>
                               {!options.length ? (
                                 <p className="text-xs text-muted-foreground">
-                                  No in-stock replacement at this item&apos;s
-                                  original value was found. Try another search.
+                                  No in-stock replacement variants were found.
+                                  Try another search.
                                 </p>
                               ) : null}
                             </div>
@@ -447,9 +680,10 @@ export default function ExchangeCounter() {
               <Card className="space-y-4 p-4">
                 <StepLabel index={3} title="Confirm exchange" />
                 <Notice>
-                  Replacement variants must be in stock and have the same unit
-                  price. Price differences require a separate settlement and
-                  cannot be processed by this exchange endpoint.
+                  Return credit first reduces the original invoice&apos;s due.
+                  Any remaining credit is paid out. The replacement products are
+                  recorded as a separate sale, with their own payment or
+                  customer balance.
                 </Notice>
                 <label className="space-y-2 text-sm font-medium">
                   Reason (optional)
@@ -464,20 +698,243 @@ export default function ExchangeCounter() {
                 {selectedItems.length ? (
                   <div className="space-y-2 border-t border-border pt-3">
                     {selectedItems.map((item) => (
-                      <div
-                        key={item.id}
-                        className="flex justify-between gap-3 text-sm"
-                      >
-                        <span className="min-w-0 truncate">
-                          {item.productName} × {quantities[item.id]}
-                        </span>
-                        <span className="shrink-0 text-muted-foreground">
-                          {replacements[item.id]?.productName ??
-                            "Choose replacement"}
-                        </span>
+                      <div key={item.id} className="space-y-1 text-sm">
+                        <div className="flex justify-between gap-3">
+                          <span className="min-w-0 truncate">
+                            Return: {item.productName} × {quantities[item.id]}
+                          </span>
+                          <span className="shrink-0">
+                            {formatCurrency(
+                              getSelectedReturnValueCents(
+                                item,
+                                quantities[item.id] ?? 0,
+                                processedQuantities[item.id] ?? 0,
+                                netRefundableCentsByItem.get(item.id) ?? 0
+                              ) / 100
+                            )}
+                          </span>
+                        </div>
+                        <div className="flex justify-between gap-3 text-muted-foreground">
+                          <span className="min-w-0 truncate">
+                            Replace with:{" "}
+                            {replacements[item.id]?.productName ??
+                              "Choose replacement"}{" "}
+                            × {quantities[item.id]}
+                          </span>
+                          <span className="shrink-0">
+                            {replacements[item.id]
+                              ? formatCurrency(
+                                  (Math.round(
+                                    replacements[item.id].price * 100
+                                  ) *
+                                    quantities[item.id]) /
+                                    100
+                                )
+                              : "—"}
+                          </span>
+                        </div>
                       </div>
                     ))}
                   </div>
+                ) : null}
+                <div className="space-y-2 border-t border-border pt-3 text-sm">
+                  <MoneyRow label="Return credit" cents={returnAmountCents} />
+                  <MoneyRow
+                    label={`Applied to ${sale.invoiceNo} due`}
+                    cents={-dueOffsetCents}
+                  />
+                  <MoneyRow
+                    label="Original invoice due after exchange"
+                    cents={originalDueAfterExchangeCents}
+                  />
+                  {refundPayoutCents > 0 ? (
+                    <MoneyRow label="Refund payout" cents={refundPayoutCents} />
+                  ) : null}
+                  <MoneyRow
+                    label="Replacement sale total"
+                    cents={replacementTotalCents}
+                    strong
+                  />
+                  <MoneyRow
+                    label="Replacement paid now"
+                    cents={replacementPaidCents}
+                  />
+                  <MoneyRow
+                    label="Replacement sale due"
+                    cents={replacementDueCents}
+                    strong={replacementDueCents > 0}
+                  />
+                  {sale.customerId ? (
+                    <MoneyRow
+                      label="Projected customer balance due"
+                      cents={Math.max(0, projectedCustomerDueCents)}
+                    />
+                  ) : null}
+                </div>
+
+                <div className="space-y-3 rounded-lg border border-border p-3">
+                  <label className="flex items-center gap-2 text-sm font-medium">
+                    <input
+                      type="checkbox"
+                      checked={isFullPayment}
+                      onChange={(event) =>
+                        setIsFullPayment(event.target.checked)
+                      }
+                      className="size-4 accent-primary"
+                    />
+                    Replacement sale is paid in full
+                  </label>
+                  {isFullPayment ? (
+                    <div className="space-y-2">
+                      <p className="text-xs text-muted-foreground">
+                        Select the tender received for the replacement sale.
+                      </p>
+                      <Select
+                        value={replacementPaymentMethod}
+                        onValueChange={(value) =>
+                          setReplacementPaymentMethod(
+                            isTenderMethod(value) ? value : ""
+                          )
+                        }
+                      >
+                        <SelectTrigger className="w-full">
+                          <SelectValue placeholder="Select payment method" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {TENDER_METHODS.map((method) => (
+                            <SelectItem key={method.value} value={method.value}>
+                              {method.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  ) : (
+                    <div className="space-y-2">
+                      <label className="space-y-1 text-sm">
+                        Amount paid now
+                        <Input
+                          type="number"
+                          min={0}
+                          max={replacementTotalCents / 100}
+                          step="0.01"
+                          value={partialPaymentAmount}
+                          onChange={(event) =>
+                            setPartialPaymentAmount(event.target.value)
+                          }
+                          placeholder="0.00"
+                        />
+                      </label>
+                      {partialPaymentCents > 0 ? (
+                        <Select
+                          value={replacementPaymentMethod}
+                          onValueChange={(value) =>
+                            setReplacementPaymentMethod(
+                              isTenderMethod(value) ? value : ""
+                            )
+                          }
+                        >
+                          <SelectTrigger className="w-full">
+                            <SelectValue placeholder="Select payment method" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {TENDER_METHODS.map((method) => (
+                              <SelectItem
+                                key={method.value}
+                                value={method.value}
+                              >
+                                {method.label}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      ) : null}
+                      {replacementDueCents > 0 ? (
+                        <label className="space-y-1 text-sm">
+                          Due date (optional)
+                          <Input
+                            type="date"
+                            value={dueDate}
+                            onChange={(event) => setDueDate(event.target.value)}
+                          />
+                        </label>
+                      ) : null}
+                    </div>
+                  )}
+                  {replacementPaymentMethod &&
+                  replacementPaymentMethod !== "CASH" &&
+                  replacementTenderRequired ? (
+                    <Input
+                      value={replacementPaymentReference}
+                      onChange={(event) =>
+                        setReplacementPaymentReference(event.target.value)
+                      }
+                      placeholder="Payment reference (optional)"
+                    />
+                  ) : null}
+                  {!isPaymentAmountValid ? (
+                    <p role="alert" className="text-xs text-destructive">
+                      Payment cannot exceed the replacement sale total.
+                    </p>
+                  ) : null}
+                  {needsCustomerForDue ? (
+                    <p role="alert" className="text-xs text-destructive">
+                      A customer must be attached to the original sale to leave
+                      a replacement balance due.
+                    </p>
+                  ) : null}
+                  {hasInsufficientReplacementStock ? (
+                    <p role="alert" className="text-xs text-destructive">
+                      A selected replacement no longer has enough stock. Adjust
+                      the quantity or choose another variant.
+                    </p>
+                  ) : null}
+                </div>
+
+                {needsCustomerForOriginalOffset ? (
+                  <Notice destructive>
+                    The original sale has an outstanding due, but no customer is
+                    attached to apply return credit against it.
+                  </Notice>
+                ) : null}
+
+                {refundPayoutCents > 0 ? (
+                  <div className="space-y-2 rounded-lg border border-border p-3">
+                    <p className="text-sm font-medium">
+                      Return-credit payout method
+                    </p>
+                    <Select
+                      value={refundMethod}
+                      onValueChange={(value) =>
+                        setRefundMethod(isTenderMethod(value) ? value : "")
+                      }
+                    >
+                      <SelectTrigger className="w-full">
+                        <SelectValue placeholder="Select payout method" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {TENDER_METHODS.map((method) => (
+                          <SelectItem key={method.value} value={method.value}>
+                            {method.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    {refundMethod && refundMethod !== "CASH" ? (
+                      <Input
+                        value={refundReference}
+                        onChange={(event) =>
+                          setRefundReference(event.target.value)
+                        }
+                        placeholder="Payout reference (optional)"
+                      />
+                    ) : null}
+                  </div>
+                ) : null}
+                {!canSubmitSettlement && selectedItems.length > 0 ? (
+                  <p className="text-xs text-muted-foreground">
+                    Complete the payment choices above before processing.
+                  </p>
                 ) : null}
                 {submitError ? (
                   <p role="alert" className="text-sm text-destructive">
@@ -490,9 +947,11 @@ export default function ExchangeCounter() {
                   disabled={
                     !canExchangeSale ||
                     isLoadingHistory ||
+                    Boolean(historyError) ||
                     isSubmitting ||
                     selectedItems.length === 0 ||
-                    selectedItems.some((item) => !replacements[item.id])
+                    selectedItems.some((item) => !replacements[item.id]) ||
+                    !canSubmitSettlement
                   }
                   onClick={() => void handleSubmit()}
                 >
@@ -515,14 +974,24 @@ export default function ExchangeCounter() {
               <p className="font-semibold">No sale selected</p>
               <p className="max-w-md text-sm text-muted-foreground">
                 Search for a sale by invoice number to review eligible items and
-                select equal-value replacements.
+                select replacement products.
               </p>
             </div>
           </Card>
         )}
       </div>
+      <RefundDetailsDialog
+        refund={selectedRefund}
+        onOpenChange={(open) => {
+          if (!open) setSelectedRefund(null)
+        }}
+      />
     </PageContainer>
   )
+}
+
+function isTenderMethod(value: string | null): value is TenderMethod {
+  return TENDER_METHODS.some((method) => method.value === value)
 }
 
 function getProcessedQuantities(
@@ -546,6 +1015,97 @@ function getProcessedQuantities(
   }
 
   return processed
+}
+
+function getNetRefundableCentsByItem(
+  items: SaleByInvoice["items"],
+  saleDiscount: number
+) {
+  const itemSubtotalCents = items.map((item) =>
+    Math.max(0, Math.round(Number(item.subtotal) * 100))
+  )
+  const saleSubtotalCents = itemSubtotalCents.reduce(
+    (sum, subtotal) => sum + subtotal,
+    0
+  )
+  const saleDiscountCents = Math.min(
+    Math.max(
+      0,
+      Math.round((Number.isFinite(saleDiscount) ? saleDiscount : 0) * 100)
+    ),
+    saleSubtotalCents
+  )
+  const itemDiscountCents = itemSubtotalCents.map((subtotal) =>
+    saleSubtotalCents > 0
+      ? Math.floor((saleDiscountCents * subtotal) / saleSubtotalCents)
+      : 0
+  )
+  const remainders = itemSubtotalCents
+    .map((subtotal, index) => ({
+      index,
+      remainder:
+        saleSubtotalCents > 0
+          ? (saleDiscountCents * subtotal) % saleSubtotalCents
+          : 0,
+    }))
+    .sort(
+      (left, right) =>
+        right.remainder - left.remainder || left.index - right.index
+    )
+  let unallocatedDiscountCents =
+    saleDiscountCents -
+    itemDiscountCents.reduce((sum, discount) => sum + discount, 0)
+
+  for (const { index } of remainders) {
+    if (unallocatedDiscountCents === 0) break
+    itemDiscountCents[index] += 1
+    unallocatedDiscountCents -= 1
+  }
+
+  return new Map(
+    items.map((item, index) => [
+      item.id,
+      Math.max(0, itemSubtotalCents[index] - itemDiscountCents[index]),
+    ])
+  )
+}
+
+function getSelectedReturnValueCents(
+  item: SaleByInvoice["items"][number],
+  quantity: number,
+  alreadyProcessed: number,
+  netRefundableCents: number
+) {
+  if (quantity <= 0 || item.quantity <= 0) return 0
+
+  return (
+    Math.round(
+      (netRefundableCents * (alreadyProcessed + quantity)) / item.quantity
+    ) - Math.round((netRefundableCents * alreadyProcessed) / item.quantity)
+  )
+}
+
+function MoneyRow({
+  label,
+  cents,
+  strong = false,
+}: {
+  label: string
+  cents: number
+  strong?: boolean
+}) {
+  const amount = `${cents < 0 ? "-" : ""}${formatCurrency(Math.abs(cents) / 100)}`
+
+  return (
+    <div
+      className={`flex justify-between gap-3 ${
+        strong ? "font-semibold text-foreground" : "text-muted-foreground"
+      }`}
+    >
+      <span>{label}</span>
+      <span className="shrink-0">{amount}</span>
+    </div>
+  )
 }
 
 function getRemainingQuantity(
@@ -577,16 +1137,13 @@ function getOptionsForSaleItem(
   saleItems: SaleByInvoice["items"],
   options: ReplacementOption[],
   selected: Record<string, ReplacementOption>,
-  quantities: Record<string, number>,
-  originalPrice?: number
+  quantities: Record<string, number>
 ) {
   const item = saleItems.find((saleItem) => saleItem.id === saleItemId)
   if (!item) return []
 
-  const price = originalPrice ?? Number(item.subtotal) / item.quantity
   return options.filter((option) => {
     if (option.id === item.variantId || option.stockQty < 1) return false
-    if (Math.round((option.price - price) * 100) !== 0) return false
 
     const reservedByOthers = Object.entries(selected).reduce(
       (total, [otherSaleItemId, replacement]) =>

@@ -1,15 +1,16 @@
-import { baseApi } from "@/redux/baseApi";
+import { baseApi } from "@/redux/baseApi"
 import type {
   CreateRefundPayload,
   CreateRefundResponse,
   CreateExchangePayload,
+  CreateExchangeResponse,
   Exchange,
   Refund,
   RefundFilters,
-} from "@/types/data-types/refund/refund.types";
-import type { ApiResponse } from "@/types/shared";
+} from "@/types/data-types/refund/refund.types"
+import type { ApiResponse } from "@/types/shared"
 
-const BASE_URL = "/refund";
+const BASE_URL = "/refund"
 
 export const refundApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
@@ -36,29 +37,32 @@ export const refundApi = baseApi.injectEndpoints({
       ],
     }),
 
-    createExchange: builder.mutation<ApiResponse<Exchange>, CreateExchangePayload>({
+    createExchange: builder.mutation<
+      ApiResponse<CreateExchangeResponse>,
+      CreateExchangePayload
+    >({
       query: (data) => ({
         url: `${BASE_URL}/exchange`,
         method: "POST",
         data,
       }),
-      invalidatesTags: (_result, error, { saleId }) => error ? [] : [
-        { type: "REFUND", id: "LIST" },
-        { type: "SALES", id: saleId },
-        { type: "SALES", id: "LIST" },
-        { type: "PRODUCT", id: "LIST" },
-        { type: "ORDER" },
-        { type: "EXCHANGE" },
-      ],
+      invalidatesTags: (_result, error, { saleId }) =>
+        error
+          ? []
+          : [
+              { type: "REFUND", id: "LIST" },
+              { type: "SALES", id: saleId },
+              { type: "SALES", id: "LIST" },
+              { type: "PRODUCT", id: "LIST" },
+              { type: "ORDER" },
+              { type: "EXCHANGE" },
+            ],
     }),
 
     /**
      * Get All Refunds List with optional filters
      */
-    getRefunds: builder.query<
-      ApiResponse<Refund[]>,
-      RefundFilters | void
-    >({
+    getRefunds: builder.query<ApiResponse<Refund[]>, RefundFilters | void>({
       query: (params) => ({
         url: BASE_URL,
         method: "GET",
@@ -124,9 +128,8 @@ export const refundApi = baseApi.injectEndpoints({
       providesTags: (_, __, id) => [{ type: "REFUND", id }],
       keepUnusedDataFor: 60 * 5,
     }),
-
   }),
-});
+})
 
 export const {
   // Create / Process
@@ -146,5 +149,4 @@ export const {
   // Get One
   useGetRefundQuery,
   useLazyGetRefundQuery,
-
-} = refundApi;
+} = refundApi

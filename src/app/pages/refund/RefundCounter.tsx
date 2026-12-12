@@ -1,4 +1,4 @@
-import { useMemo, useReducer } from "react"
+import { useMemo, useReducer, useRef, useState } from "react"
 import { AnimatePresence, motion } from "framer-motion"
 import { Info, RotateCcw } from "lucide-react"
 import trollyImg from "@/assets/system/trolly.png"
@@ -25,9 +25,16 @@ import {
   useLazyGetSaleByInvoiceQuery,
 } from "@/redux/hooks"
 import type { SaleByInvoice } from "@/types/data-types/sales/sales.types"
+import type { Refund } from "@/types/data-types/refund/refund.types"
+import RefundDetailsDialog from "@/components/modules/refund/RefundDetailsDialog"
 import { useNavigate } from "react-router"
 
 export function RefundCounter() {
+  const pendingRequest = useRef<{
+    fingerprint: string
+    idempotencyKey: string
+  } | null>(null)
+  const [selectedRefund, setSelectedRefund] = useState<Refund | null>(null)
   const [state, dispatch] = useReducer(
     refundCounterReducer,
     initialRefundCounterState
@@ -103,20 +110,32 @@ export function RefundCounter() {
     }
 
     dispatch({ type: "SET_ERROR", error: null })
+    const refundRequest = {
+      saleId: sale.id,
+      items: selectedItems.map(
+        ({ saleItemId, quantity, amount: itemAmount }) => ({
+          saleItemId,
+          quantity,
+          amount: itemAmount,
+        })
+      ),
+      method: cashPayoutAmount > 0 ? paymentMethod : "CASH" as const,
+      payments: paymentEntries,
+      reason: reason.trim() || undefined,
+    }
+    const fingerprint = JSON.stringify(refundRequest)
+    const idempotencyKey =
+      pendingRequest.current?.fingerprint === fingerprint
+        ? pendingRequest.current.idempotencyKey
+        : crypto.randomUUID()
+    pendingRequest.current = { fingerprint, idempotencyKey }
+
     try {
       const response = await createRefund({
-        saleId: sale.id,
-        items: selectedItems.map(
-          ({ saleItemId, quantity, amount: itemAmount }) => ({
-            saleItemId,
-            quantity,
-            amount: itemAmount,
-          })
-        ),
-        method: cashPayoutAmount > 0 ? paymentMethod : "CASH",
-        payments: paymentEntries,
-        reason: reason.trim() || undefined,
+        ...refundRequest,
+        idempotencyKey,
       }).unwrap()
+      pendingRequest.current = null
       const refund = response.data.refund
       const cashPaidCents = (refund.payments ?? []).reduce(
         (sum, payment) => sum + Math.round(Number(payment.amount) * 100),
@@ -173,7 +192,13 @@ export function RefundCounter() {
               ) : null}
 
               <AnimatePresence mode="wait">
-                {sale ? <SaleSummaryCard key={sale.id} sale={sale} /> : null}
+                {sale ? (
+                  <SaleSummaryCard
+                    key={sale.id}
+                    sale={sale}
+                    onViewRefund={setSelectedRefund}
+                  />
+                ) : null}
               </AnimatePresence>
             </Card>
 
@@ -307,6 +332,12 @@ export function RefundCounter() {
           </aside>
         </div>
       </div>
+      <RefundDetailsDialog
+        refund={selectedRefund}
+        onOpenChange={(open) => {
+          if (!open) setSelectedRefund(null)
+        }}
+      />
     </PageContainer>
   )
 }
@@ -380,6 +411,7 @@ function toRefundSale(sale: SaleByInvoice): Sale {
     dueAmount: toFiniteNumber(sale.dueAmount),
     paymentStatus: sale.paymentStatus,
     payments: sale.payments,
+    refunds: sale.refunds,
     createdAt: sale.createdAt,
     items: sale.items.map((item, index) => {
       const itemSubtotalCentsForItem = itemSubtotalCents[index]

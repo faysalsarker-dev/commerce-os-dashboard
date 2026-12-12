@@ -4,6 +4,7 @@ import type {
   TenderPayment,
 } from "@/types/data-types/payment.types";
 import type { Customer } from "@/types/data-types/customer/customer.types";
+import type { Refund } from "@/types/data-types/refund/refund.types";
 
 export interface ScanProductPayload {
   code: string
@@ -117,6 +118,7 @@ export interface SaleByInvoice {
   updatedAt?: string
   items: SaleByInvoiceItem[]
   payments?: SaleByInvoicePayment[]
+  refunds?: Refund[]
   customer?: {
     id?: string
     name: string

@@ -1,11 +1,12 @@
 import type { ReactNode } from "react"
 import { useMemo, useState } from "react"
 import { z } from "zod"
-import { CircleDollarSign, Package } from "lucide-react"
+import { CircleDollarSign, Eye, Package, RotateCcw } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { StatusBadge } from "@/components/ui/status-badge"
 import { EntityFormDialog } from "@/components/modules/form/EntityFormDialog"
+import RefundDetailsDialog from "@/components/modules/refund/RefundDetailsDialog"
 import { formatCurrency } from "@/lib/formatCurrency"
 import {
   PAYMENT_METHOD_LABEL,
@@ -21,6 +22,7 @@ import type {
   SaleByInvoice,
   SaleStatus,
 } from "@/types/data-types/sales/sales.types"
+import type { Refund } from "@/types/data-types/refund/refund.types"
 import { SALE_CHANNEL_LABELS } from "@/types/data-types/sales/sales.types"
 import { getErrorMessage } from "@/utils/asyncHandler"
 import type { EntityFormConfig } from "@/types/form/form.types"
@@ -306,6 +308,7 @@ function SaleInvoice({ detail }: { detail: SaleByInvoice }) {
   const dueAmount = Number(detail.dueAmount)
   const refundedAmount = Number(detail.refundedAmount ?? 0)
   const [isCollectPaymentOpen, setIsCollectPaymentOpen] = useState(false)
+  const [selectedRefund, setSelectedRefund] = useState<Refund | null>(null)
   const attribution = [
     ["Source", detail.utmSource],
     ["Medium", detail.utmMedium],
@@ -566,6 +569,12 @@ function SaleInvoice({ detail }: { detail: SaleByInvoice }) {
                 No payment records are available.
               </p>
             )}
+            {detail.refunds?.length ? (
+              <RefundHistory
+                refunds={detail.refunds}
+                onViewRefund={setSelectedRefund}
+              />
+            ) : null}
           </div>
 
           <section className="h-fit rounded-xl border border-border/70 p-4 sm:p-5">
@@ -682,7 +691,101 @@ function SaleInvoice({ detail }: { detail: SaleByInvoice }) {
         invoiceNo={detail.invoiceNo}
         dueAmount={dueAmount}
       />
+      <RefundDetailsDialog
+        refund={selectedRefund}
+        onOpenChange={(open) => {
+          if (!open) setSelectedRefund(null)
+        }}
+      />
     </article>
+  )
+}
+
+function RefundHistory({
+  refunds,
+  onViewRefund,
+}: {
+  refunds: Refund[]
+  onViewRefund: (refund: Refund) => void
+}) {
+  const totalRefunded = refunds.reduce(
+    (total, refund) => total + Number(refund.amount || 0),
+    0,
+  )
+
+  return (
+    <section className="overflow-hidden rounded-xl border border-primary/20 bg-primary/[0.025]">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-primary/10 px-4 py-3">
+        <div className="flex items-center gap-2.5">
+          <span className="flex size-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
+            <RotateCcw className="size-4" />
+          </span>
+          <div>
+            <h3 className="text-sm font-semibold">Return & refund history</h3>
+            <p className="text-xs text-muted-foreground">
+              Refund activity recorded for this sale
+            </p>
+          </div>
+        </div>
+        <Badge variant="secondary">
+          {refunds.length} refund{refunds.length === 1 ? "" : "s"}
+        </Badge>
+      </header>
+
+      <div className="divide-y divide-border/70">
+        {refunds.map((refund) => {
+          const itemCount = refund.items?.reduce(
+            (total, item) => total + item.quantity,
+            0,
+          )
+          const refundDate = refund.refundedAt ?? refund.createdAt
+
+          return (
+            <article
+              key={refund.id}
+              className="flex items-center justify-between gap-3 px-4 py-3"
+            >
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <p className="font-semibold tabular-nums">
+                    {formatAmount(refund.amount)}
+                  </p>
+                  {refund.method ? (
+                    <Badge variant="outline" className="h-5 px-1.5 text-[10px]">
+                      {refund.method.replaceAll("_", " ")}
+                    </Badge>
+                  ) : null}
+                </div>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {refundDate ? formatDateTime(refundDate) : "Date unavailable"}
+                  {itemCount != null
+                    ? ` · ${itemCount} item${itemCount === 1 ? "" : "s"} returned`
+                    : ""}
+                  {refund.reason ? ` · ${refund.reason}` : ""}
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label={`View refund ${refund.id}`}
+                title="View refund details"
+                onClick={() => onViewRefund(refund)}
+              >
+                <Eye className="size-4" />
+              </Button>
+            </article>
+          )
+        })}
+      </div>
+
+      <div className="flex items-center justify-between gap-3 border-t border-primary/10 bg-muted/30 px-4 py-3 text-sm">
+        <span className="font-medium text-muted-foreground">Total refunded</span>
+        <span className="font-semibold tabular-nums">
+          {formatAmount(totalRefunded)}
+        </span>
+      </div>
+    </section>
   )
 }
 

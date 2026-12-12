@@ -1,4 +1,5 @@
 import type { PaymentEntry, PaymentMethod } from "@/types/data-types/payment.types"
+import type { Refund } from "@/types/data-types/refund/refund.types"
 import type { PaymentStatus as SalePaymentStatus } from "@/types/data-types/sales/sales.types"
 
 export type SaleStatus =
@@ -49,6 +50,7 @@ export interface Sale {
   dueAmount: number
   paymentStatus: PaymentStatus
   payments?: PaymentEntry[]
+  refunds?: Refund[]
   createdAt: string
   items: SaleItem[]
 }
