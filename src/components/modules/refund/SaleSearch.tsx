@@ -7,10 +7,18 @@ import { Label } from "@/components/ui/label"
 interface SaleSearchProps {
   onSearch: (query: string) => void
   isSearching: boolean
+  disabled?: boolean
+  value?: string
 }
 
-export function SaleSearch({ onSearch, isSearching }: SaleSearchProps) {
-  const [value, setValue] = useState("")
+export function SaleSearch({
+  onSearch,
+  isSearching,
+  disabled = false,
+  value: controlledValue,
+}: SaleSearchProps) {
+  const [localValue, setLocalValue] = useState("")
+  const value = controlledValue ?? localValue
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -31,11 +39,12 @@ export function SaleSearch({ onSearch, isSearching }: SaleSearchProps) {
             autoComplete="off"
             placeholder="INV-20260816-47048245"
             value={value}
-            onChange={(e) => setValue(e.target.value)}
+            onChange={(e) => setLocalValue(e.target.value)}
+            disabled={disabled}
             className="numeric pl-9"
           />
         </div>
-        <Button type="submit" disabled={!value.trim() || isSearching}>
+        <Button type="submit" disabled={!value.trim() || isSearching || disabled}>
           {isSearching ? (
             <Loader2 className="size-4 animate-spin" />
           ) : (

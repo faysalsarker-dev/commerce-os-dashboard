@@ -1,61 +1,38 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react"
-import {
-  ArrowLeft,
-  ArrowLeftRight,
-  Loader2,
-  PackageCheck,
-  Search,
-} from "lucide-react"
+import { useMemo, useState } from "react"
+import { AnimatePresence, motion } from "framer-motion"
 import { useNavigate } from "react-router"
 import { PageContainer } from "@/components/shared/common"
-import { PageHeader } from "@/components/modules/Products/PageHeader"
-import { SaleSearch } from "@/components/modules/refund/SaleSearch"
-import { SaleSummaryCard } from "@/components/modules/refund/SaleSummaryCard"
 import RefundDetailsDialog from "@/components/modules/refund/RefundDetailsDialog"
-import type { Sale } from "@/components/modules/refund/types"
 import {
-  Badge,
-  Button,
-  Card,
-  Input,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-  Textarea,
-} from "@/components/ui"
+  ExchangeCompletedSummary,
+  ExchangeCounterHeader,
+  ExchangeCounterAsideHint,
+  ExchangeEmptyState,
+  ExchangeSaleLookup,
+} from "@/components/modules/refund/ExchangeCounterComponents"
+import { ExchangePurchasedItems } from "@/components/modules/refund/ExchangePurchasedItems"
+import { ExchangeReplacementScanner } from "@/components/modules/refund/ExchangeReplacementScanner"
+import { ExchangeSettlementPanel } from "@/components/modules/refund/ExchangeSettlementPanel"
+import type { ExchangeableItemView } from "@/components/modules/refund/ExchangePurchasedItems"
+import type { ReplacementOption } from "@/components/modules/refund/exchange-counter.types"
+import { getSelectedReturnValueCents } from "@/components/modules/refund/exchange-counter.utils"
+import type { Sale } from "@/components/modules/refund/types"
 import {
   useCreateExchangeMutation,
   useGetExchangesBySaleQuery,
-  useGetProductsQuery,
   useGetRefundsBySaleQuery,
   useLazyGetSaleByInvoiceQuery,
+  useScanProductMutation,
 } from "@/redux/hooks"
-import type { Product } from "@/types/data-types/product/product.types"
 import type {
   CreateExchangeResponse,
   Exchange,
 } from "@/types/data-types/refund/refund.types"
 import type { Refund } from "@/types/data-types/refund/refund.types"
 import type { SaleByInvoice } from "@/types/data-types/sales/sales.types"
-import {
-  TENDER_METHODS,
-  type TenderMethod,
-} from "@/types/data-types/payment.types"
-import { formatCurrency } from "@/lib/formatCurrency"
+import type { TenderMethod } from "@/types/data-types/payment.types"
 import { getErrorMessage } from "@/utils/asyncHandler"
 import { toast } from "sonner"
-
-interface ReplacementOption {
-  id: string
-  productName: string
-  colorName: string
-  sizeName: string
-  sku: string
-  price: number
-  stockQty: number
-}
 
 export default function ExchangeCounter() {
   const navigate = useNavigate()
@@ -66,12 +43,11 @@ export default function ExchangeCounter() {
   const [searchError, setSearchError] = useState<string | null>(null)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [quantities, setQuantities] = useState<Record<string, number>>({})
+  const [focusedSaleItemId, setFocusedSaleItemId] = useState<string | null>(null)
   const [replacements, setReplacements] = useState<
     Record<string, ReplacementOption>
   >({})
   const [reason, setReason] = useState("")
-  const [productSearch, setProductSearch] = useState("")
-  const [debouncedProductSearch, setDebouncedProductSearch] = useState("")
   const [isFullPayment, setIsFullPayment] = useState(true)
   const [replacementPaymentMethod, setReplacementPaymentMethod] = useState<
     TenderMethod | ""
@@ -82,11 +58,13 @@ export default function ExchangeCounter() {
   const [dueDate, setDueDate] = useState("")
   const [refundMethod, setRefundMethod] = useState<TenderMethod | "">("")
   const [refundReference, setRefundReference] = useState("")
+  const [replacementCodes, setReplacementCodes] = useState<Record<string, string>>({})
 
   const [getSaleByInvoice, { isFetching: isSearching }] =
     useLazyGetSaleByInvoiceQuery()
   const [createExchange, { isLoading: isSubmitting }] =
     useCreateExchangeMutation()
+  const [scanProduct, { isLoading: isScanningProduct }] = useScanProductMutation()
   const {
     data: refundsResponse,
     isFetching: isLoadingRefunds,
@@ -97,25 +75,6 @@ export default function ExchangeCounter() {
     isFetching: isLoadingExchanges,
     error: exchangesError,
   } = useGetExchangesBySaleQuery(sale?.id ?? "", { skip: !sale })
-  const {
-    data: productsResponse,
-    isFetching: isLoadingProducts,
-    error: productsError,
-  } = useGetProductsQuery(
-    {
-      limit: 100,
-      searchTerm: debouncedProductSearch || undefined,
-    },
-    { skip: !sale }
-  )
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setDebouncedProductSearch(productSearch.trim())
-    }, 300)
-    return () => clearTimeout(timer)
-  }, [productSearch])
-
   const isLoadingHistory = isLoadingRefunds || isLoadingExchanges
 
   const processedQuantities = useMemo(
@@ -127,10 +86,6 @@ export default function ExchangeCounter() {
     [refundsResponse?.data, exchangesResponse?.data]
   )
 
-  const replacementOptions = useMemo(
-    () => flattenProducts(productsResponse?.data ?? []),
-    [productsResponse?.data]
-  )
   const netRefundableCentsByItem = useMemo(
     () =>
       sale
@@ -146,6 +101,40 @@ export default function ExchangeCounter() {
     ) ?? []
   const selectedItems =
     sale?.items.filter((item) => (quantities[item.id] ?? 0) > 0) ?? []
+  const activeReplacementItemId =
+    selectedItems.find((item) => item.id === focusedSaleItemId)?.id ??
+    selectedItems[0]?.id ??
+    null
+  const activeReplacementItem = sale?.items.find(
+    (item) => item.id === activeReplacementItemId
+  )
+  const activeReplacement = activeReplacementItemId
+    ? replacements[activeReplacementItemId]
+    : undefined
+  const exchangeableItemViews: ExchangeableItemView[] = eligibleItems.map(
+    (item) => {
+      const quantity = quantities[item.id] ?? 0
+
+      return {
+        item,
+        remaining: getRemainingQuantity(
+          item.id,
+          item.quantity,
+          processedQuantities
+        ),
+        quantity,
+        netRefundableCents: netRefundableCentsByItem.get(item.id) ?? 0,
+        selectedReturnValueCents: getSelectedReturnValueCents(
+          item,
+          quantity,
+          processedQuantities[item.id] ?? 0,
+          netRefundableCentsByItem.get(item.id) ?? 0
+        ),
+        replacement: replacements[item.id],
+        isActive: activeReplacementItemId === item.id,
+      }
+    }
+  )
   const canExchangeSale =
     sale !== null &&
     ["COMPLETED", "CONFIRMED", "PARTIALLY_RETURNED"].includes(sale.status)
@@ -232,6 +221,7 @@ export default function ExchangeCounter() {
     setSale(null)
     setCompletedExchange(null)
     setQuantities({})
+    setFocusedSaleItemId(null)
     setReplacements({})
     setReason("")
     setIsFullPayment(true)
@@ -241,6 +231,7 @@ export default function ExchangeCounter() {
     setDueDate("")
     setRefundMethod("")
     setRefundReference("")
+    setReplacementCodes({})
     setSubmitError(null)
     setSearchError(null)
 
@@ -273,6 +264,7 @@ export default function ExchangeCounter() {
     )
 
     setQuantities((current) => ({ ...current, [saleItemId]: nextQuantity }))
+    if (nextQuantity > 0) setFocusedSaleItemId(saleItemId)
     if (nextQuantity === 0) {
       setReplacements((current) => {
         const next = { ...current }
@@ -282,17 +274,60 @@ export default function ExchangeCounter() {
     }
   }
 
-  const handleReplacementChange = (saleItemId: string, variantId: string) => {
-    const option = getOptionsForSaleItem(
-      saleItemId,
-      sale?.items ?? [],
-      replacementOptions,
-      replacements,
-      quantities
-    ).find((candidate) => candidate.id === variantId)
+  const handleReplacementScan = async (saleItemId: string) => {
+    const code = replacementCodes[saleItemId]?.trim()
+    if (!code) return
 
-    if (!option) return
-    setReplacements((current) => ({ ...current, [saleItemId]: option }))
+    try {
+      const { data: scanned } = await scanProduct({ code }).unwrap()
+      const originalItem = sale?.items.find((item) => item.id === saleItemId)
+      if (!originalItem) return
+      if (scanned.variantId === originalItem.variantId) {
+        toast.warning("Choose a different product", {
+          description: "The returned variant cannot be its own replacement.",
+        })
+        return
+      }
+      if (scanned.stockQty < (quantities[saleItemId] ?? 0)) {
+        toast.warning("Not enough stock", {
+          description: `Only ${scanned.stockQty} of ${scanned.productName} is available.`,
+        })
+        return
+      }
+      const reservedByOthers = Object.entries(replacements).reduce(
+        (total, [otherSaleItemId, replacement]) =>
+          otherSaleItemId !== saleItemId &&
+          replacement.id === scanned.variantId
+            ? total + (quantities[otherSaleItemId] ?? 0)
+            : total,
+        0
+      )
+      if (
+        scanned.stockQty - reservedByOthers <
+        (quantities[saleItemId] ?? 0)
+      ) {
+        toast.warning("Not enough stock", {
+          description: "That variant is already selected for another exchange item.",
+        })
+        return
+      }
+      const option: ReplacementOption = {
+        id: scanned.variantId,
+        productName: scanned.productName,
+        colorName: scanned.colorName,
+        colorHex: scanned.colorHex ?? null,
+        sizeName: scanned.size,
+        sku: scanned.sku,
+        price: Number(scanned.sellingPrice),
+        stockQty: scanned.stockQty,
+        imageUrl: scanned.thumbnailUrl,
+      }
+      setReplacements((current) => ({ ...current, [saleItemId]: option }))
+      setReplacementCodes((current) => ({ ...current, [saleItemId]: "" }))
+      toast.success(`${scanned.productName} selected as replacement`)
+    } catch (error) {
+      toast.error(getErrorMessage(error, "No product matched that SKU or QR code."))
+    }
   }
 
   const handleSubmit = async () => {
@@ -354,10 +389,9 @@ export default function ExchangeCounter() {
       )
       setSale(null)
       setQuantities({})
+      setFocusedSaleItemId(null)
       setReplacements({})
       setReason("")
-      setProductSearch("")
-      setDebouncedProductSearch("")
       setIsFullPayment(true)
       setReplacementPaymentMethod("")
       setReplacementPaymentReference("")
@@ -375,610 +409,165 @@ export default function ExchangeCounter() {
   return (
     <PageContainer>
       <div className="space-y-6">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <PageHeader
-            title="Exchange products"
-            description="Return eligible items and create a linked replacement sale, with each balance settled separately."
-          />
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => navigate("/app/refund")}
-          >
-            <ArrowLeft className="size-4" />
-            Back to refunds
-          </Button>
-        </div>
+        <ExchangeCounterHeader
+          onBack={() => navigate("/app/refund")}
+          selectedCount={selectedItems.length}
+        />
 
-        <Card className="space-y-4 p-4">
-          <StepLabel index={1} title="Find the sale" />
-          <SaleSearch
-            onSearch={(invoice) => void handleSearch(invoice)}
-            isSearching={isSearching}
-          />
-          {searchError ? (
-            <p role="alert" className="text-sm font-medium text-destructive">
-              {searchError}
-            </p>
-          ) : null}
-          {productsError ? (
-            <Notice destructive>
-              {getErrorMessage(
-                productsError,
-                "Replacement products could not be loaded."
-              )}
-            </Notice>
-          ) : null}
-          {sale ? (
-            <SaleSummaryCard
-              sale={toRefundSale(sale)}
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
+          <div className="space-y-4">
+            <ExchangeSaleLookup
+              isSearching={isSearching}
+              sale={sale}
+              summarySale={sale ? toRefundSale(sale) : null}
+              searchError={searchError}
+              onSearch={(invoiceNo) => void handleSearch(invoiceNo)}
               onViewRefund={setSelectedRefund}
             />
-          ) : null}
-        </Card>
 
-        {completedExchange ? (
-          <Card className="space-y-3 border-primary/20 p-4">
-            <StepLabel index={4} title="Exchange completed" />
-            <p className="text-sm text-muted-foreground">
-              Original invoice {completedExchange.sale.invoiceNo} was updated.
-              Replacement invoice{" "}
-              <span className="font-semibold text-foreground">
-                {completedExchange.replacementSale.invoiceNo}
-              </span>{" "}
-              was created.
-            </p>
-            <div className="space-y-2 border-t border-border pt-3 text-sm">
-              <MoneyRow
-                label="Return credit"
-                cents={Math.round(
-                  Number(completedExchange.exchange.returnAmount ?? 0) * 100
-                )}
-              />
-              <MoneyRow
-                label="Applied to original invoice due"
-                cents={
-                  -Math.round(
-                    Number(completedExchange.exchange.dueOffsetAmount ?? 0) *
-                      100
-                  )
-                }
-              />
-              <MoneyRow
-                label="Refund payout"
-                cents={Math.round(
-                  Number(completedExchange.exchange.payoutAmount ?? 0) * 100
-                )}
-              />
-              <MoneyRow
-                label="Original invoice due after exchange"
-                cents={Math.round(
-                  Number(completedExchange.sale.dueAmount) * 100
-                )}
-              />
-              <MoneyRow
-                label="Replacement sale total"
-                cents={Math.round(
-                  Number(completedExchange.replacementSale.total) * 100
-                )}
-                strong
-              />
-              <MoneyRow
-                label="Replacement sale paid"
-                cents={Math.round(
-                  Number(completedExchange.replacementSale.paidAmount) * 100
-                )}
-              />
-              <MoneyRow
-                label="Replacement sale due"
-                cents={Math.round(
-                  Number(completedExchange.replacementSale.dueAmount) * 100
-                )}
-                strong
-              />
-            </div>
-          </Card>
-        ) : null}
+            {completedExchange ? (
+              <ExchangeCompletedSummary exchange={completedExchange} />
+            ) : null}
 
-        {sale ? (
-          <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
-            <section className="space-y-4">
-              <Card className="space-y-4 p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <StepLabel index={2} title="Choose items and replacements" />
-                  <Badge variant="outline">
-                    {eligibleItems.length} eligible item(s)
-                  </Badge>
-                </div>
-
-                {!canExchangeSale ? (
-                  <Notice>
-                    Exchanges are available for completed, confirmed, or
-                    partially returned sales only.
-                  </Notice>
-                ) : null}
-
-                {isLoadingHistory ? (
-                  <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                    <Loader2 className="size-4 animate-spin" />
-                    Checking previous refunds and exchanges...
-                  </div>
-                ) : null}
-
-                {!isLoadingHistory && historyError ? (
-                  <Notice destructive>{historyError}</Notice>
-                ) : null}
-
-                {!isLoadingHistory && !historyError && eligibleItems.length ? (
-                  <div className="space-y-3">
-                    <div className="relative">
-                      <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-                      <Input
-                        value={productSearch}
-                        onChange={(event) =>
-                          setProductSearch(event.target.value)
-                        }
-                        placeholder="Search replacement products by name or description..."
-                        className="pl-9"
-                      />
-                    </div>
-                    {isLoadingProducts ? (
-                      <p className="flex items-center gap-2 text-sm text-muted-foreground">
-                        <Loader2 className="size-4 animate-spin" />
-                        Loading replacement products...
-                      </p>
-                    ) : null}
-
-                    {eligibleItems.map((item) => {
-                      const remaining = getRemainingQuantity(
-                        item.id,
-                        item.quantity,
-                        processedQuantities
-                      )
-                      const requestedQuantity = quantities[item.id] ?? 0
-                      const options = getOptionsForSaleItem(
-                        item.id,
-                        sale.items,
-                        replacementOptions,
-                        replacements,
-                        quantities
-                      )
-                      const selectedReturnValueCents =
-                        getSelectedReturnValueCents(
-                          item,
-                          requestedQuantity,
-                          processedQuantities[item.id] ?? 0,
-                          netRefundableCentsByItem.get(item.id) ?? 0
-                        )
-                      const selectedReplacement = replacements[item.id]
-                      const displayOptions =
-                        selectedReplacement &&
-                        !options.some(
-                          (option) => option.id === selectedReplacement.id
-                        )
-                          ? [selectedReplacement, ...options]
-                          : options
-
-                      return (
-                        <article
-                          key={item.id}
-                          className="space-y-3 rounded-xl border border-border/70 p-4"
-                        >
-                          <div className="flex flex-wrap items-start justify-between gap-3">
-                            <div className="min-w-0">
-                              <p className="font-semibold">
-                                {item.productName}
-                              </p>
-                              <p className="text-xs text-muted-foreground">
-                                SKU {item.sku} · Net return value for this line{" "}
-                                {formatCurrency(
-                                  (netRefundableCentsByItem.get(item.id) ?? 0) /
-                                    100
-                                )}
-                              </p>
-                              <p className="mt-1 text-xs text-muted-foreground">
-                                {remaining} of {item.quantity} unit(s) remain
-                                eligible
-                              </p>
-                              {requestedQuantity > 0 ? (
-                                <p className="mt-1 text-sm font-medium">
-                                  Return credit for {requestedQuantity}:{" "}
-                                  {formatCurrency(
-                                    selectedReturnValueCents / 100
-                                  )}
-                                </p>
-                              ) : null}
-                            </div>
-                            <label className="space-y-1 text-xs text-muted-foreground">
-                              Quantity
-                              <Input
-                                type="number"
-                                min={0}
-                                max={remaining}
-                                step={1}
-                                value={requestedQuantity}
-                                onChange={(event) =>
-                                  handleQuantityChange(
-                                    item.id,
-                                    event.target.value
-                                  )
-                                }
-                                disabled={!canExchangeSale || isLoadingHistory}
-                                className="w-24"
-                              />
-                            </label>
-                          </div>
-
-                          {requestedQuantity > 0 ? (
-                            <div className="space-y-2">
-                              <label
-                                htmlFor={`replacement-${item.id}`}
-                                className="text-sm font-medium"
-                              >
-                                Replacement variant
-                              </label>
-                              <Select
-                                value={selectedReplacement?.id ?? ""}
-                                onValueChange={(variantId) => {
-                                  if (variantId) {
-                                    handleReplacementChange(item.id, variantId)
-                                  }
-                                }}
-                                disabled={
-                                  !canExchangeSale ||
-                                  isLoadingHistory ||
-                                  isLoadingProducts
-                                }
-                              >
-                                <SelectTrigger
-                                  id={`replacement-${item.id}`}
-                                  className="w-full"
-                                >
-                                  <SelectValue placeholder="Choose a replacement variant" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  {displayOptions.length ? (
-                                    displayOptions.map((option) => (
-                                      <SelectItem
-                                        key={option.id}
-                                        value={option.id}
-                                      >
-                                        {formatReplacementLabel(option)}
-                                      </SelectItem>
-                                    ))
-                                  ) : completedExchange ? null : (
-                                    <SelectItem value="no-match" disabled>
-                                      No in-stock replacement variants found
-                                    </SelectItem>
-                                  )}
-                                </SelectContent>
-                              </Select>
-                              {!options.length ? (
-                                <p className="text-xs text-muted-foreground">
-                                  No in-stock replacement variants were found.
-                                  Try another search.
-                                </p>
-                              ) : null}
-                            </div>
-                          ) : null}
-                        </article>
-                      )
-                    })}
-                  </div>
-                ) : null}
-
-                {!isLoadingHistory && !historyError && !eligibleItems.length ? (
-                  <Notice>
-                    Every item on this sale has already been refunded or
-                    exchanged.
-                  </Notice>
-                ) : null}
-              </Card>
-            </section>
-
-            <aside className="space-y-4 xl:sticky xl:top-6 xl:self-start">
-              <Card className="space-y-4 p-4">
-                <StepLabel index={3} title="Confirm exchange" />
-                <Notice>
-                  Return credit first reduces the original invoice&apos;s due.
-                  Any remaining credit is paid out. The replacement products are
-                  recorded as a separate sale, with their own payment or
-                  customer balance.
-                </Notice>
-                <label className="space-y-2 text-sm font-medium">
-                  Reason (optional)
-                  <Textarea
-                    rows={3}
-                    maxLength={500}
-                    value={reason}
-                    onChange={(event) => setReason(event.target.value)}
-                    placeholder="Add a note about this exchange"
-                  />
-                </label>
-                {selectedItems.length ? (
-                  <div className="space-y-2 border-t border-border pt-3">
-                    {selectedItems.map((item) => (
-                      <div key={item.id} className="space-y-1 text-sm">
-                        <div className="flex justify-between gap-3">
-                          <span className="min-w-0 truncate">
-                            Return: {item.productName} × {quantities[item.id]}
-                          </span>
-                          <span className="shrink-0">
-                            {formatCurrency(
-                              getSelectedReturnValueCents(
-                                item,
-                                quantities[item.id] ?? 0,
-                                processedQuantities[item.id] ?? 0,
-                                netRefundableCentsByItem.get(item.id) ?? 0
-                              ) / 100
-                            )}
-                          </span>
-                        </div>
-                        <div className="flex justify-between gap-3 text-muted-foreground">
-                          <span className="min-w-0 truncate">
-                            Replace with:{" "}
-                            {replacements[item.id]?.productName ??
-                              "Choose replacement"}{" "}
-                            × {quantities[item.id]}
-                          </span>
-                          <span className="shrink-0">
-                            {replacements[item.id]
-                              ? formatCurrency(
-                                  (Math.round(
-                                    replacements[item.id].price * 100
-                                  ) *
-                                    quantities[item.id]) /
-                                    100
-                                )
-                              : "—"}
-                          </span>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                ) : null}
-                <div className="space-y-2 border-t border-border pt-3 text-sm">
-                  <MoneyRow label="Return credit" cents={returnAmountCents} />
-                  <MoneyRow
-                    label={`Applied to ${sale.invoiceNo} due`}
-                    cents={-dueOffsetCents}
-                  />
-                  <MoneyRow
-                    label="Original invoice due after exchange"
-                    cents={originalDueAfterExchangeCents}
-                  />
-                  {refundPayoutCents > 0 ? (
-                    <MoneyRow label="Refund payout" cents={refundPayoutCents} />
-                  ) : null}
-                  <MoneyRow
-                    label="Replacement sale total"
-                    cents={replacementTotalCents}
-                    strong
-                  />
-                  <MoneyRow
-                    label="Replacement paid now"
-                    cents={replacementPaidCents}
-                  />
-                  <MoneyRow
-                    label="Replacement sale due"
-                    cents={replacementDueCents}
-                    strong={replacementDueCents > 0}
-                  />
-                  {sale.customerId ? (
-                    <MoneyRow
-                      label="Projected customer balance due"
-                      cents={Math.max(0, projectedCustomerDueCents)}
-                    />
-                  ) : null}
-                </div>
-
-                <div className="space-y-3 rounded-lg border border-border p-3">
-                  <label className="flex items-center gap-2 text-sm font-medium">
-                    <input
-                      type="checkbox"
-                      checked={isFullPayment}
-                      onChange={(event) =>
-                        setIsFullPayment(event.target.checked)
-                      }
-                      className="size-4 accent-primary"
-                    />
-                    Replacement sale is paid in full
-                  </label>
-                  {isFullPayment ? (
-                    <div className="space-y-2">
-                      <p className="text-xs text-muted-foreground">
-                        Select the tender received for the replacement sale.
-                      </p>
-                      <Select
-                        value={replacementPaymentMethod}
-                        onValueChange={(value) =>
-                          setReplacementPaymentMethod(
-                            isTenderMethod(value) ? value : ""
-                          )
-                        }
-                      >
-                        <SelectTrigger className="w-full">
-                          <SelectValue placeholder="Select payment method" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {TENDER_METHODS.map((method) => (
-                            <SelectItem key={method.value} value={method.value}>
-                              {method.label}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  ) : (
-                    <div className="space-y-2">
-                      <label className="space-y-1 text-sm">
-                        Amount paid now
-                        <Input
-                          type="number"
-                          min={0}
-                          max={replacementTotalCents / 100}
-                          step="0.01"
-                          value={partialPaymentAmount}
-                          onChange={(event) =>
-                            setPartialPaymentAmount(event.target.value)
-                          }
-                          placeholder="0.00"
-                        />
-                      </label>
-                      {partialPaymentCents > 0 ? (
-                        <Select
-                          value={replacementPaymentMethod}
-                          onValueChange={(value) =>
-                            setReplacementPaymentMethod(
-                              isTenderMethod(value) ? value : ""
-                            )
-                          }
-                        >
-                          <SelectTrigger className="w-full">
-                            <SelectValue placeholder="Select payment method" />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {TENDER_METHODS.map((method) => (
-                              <SelectItem
-                                key={method.value}
-                                value={method.value}
-                              >
-                                {method.label}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      ) : null}
-                      {replacementDueCents > 0 ? (
-                        <label className="space-y-1 text-sm">
-                          Due date (optional)
-                          <Input
-                            type="date"
-                            value={dueDate}
-                            onChange={(event) => setDueDate(event.target.value)}
-                          />
-                        </label>
-                      ) : null}
-                    </div>
-                  )}
-                  {replacementPaymentMethod &&
-                  replacementPaymentMethod !== "CASH" &&
-                  replacementTenderRequired ? (
-                    <Input
-                      value={replacementPaymentReference}
-                      onChange={(event) =>
-                        setReplacementPaymentReference(event.target.value)
-                      }
-                      placeholder="Payment reference (optional)"
-                    />
-                  ) : null}
-                  {!isPaymentAmountValid ? (
-                    <p role="alert" className="text-xs text-destructive">
-                      Payment cannot exceed the replacement sale total.
-                    </p>
-                  ) : null}
-                  {needsCustomerForDue ? (
-                    <p role="alert" className="text-xs text-destructive">
-                      A customer must be attached to the original sale to leave
-                      a replacement balance due.
-                    </p>
-                  ) : null}
-                  {hasInsufficientReplacementStock ? (
-                    <p role="alert" className="text-xs text-destructive">
-                      A selected replacement no longer has enough stock. Adjust
-                      the quantity or choose another variant.
-                    </p>
-                  ) : null}
-                </div>
-
-                {needsCustomerForOriginalOffset ? (
-                  <Notice destructive>
-                    The original sale has an outstanding due, but no customer is
-                    attached to apply return credit against it.
-                  </Notice>
-                ) : null}
-
-                {refundPayoutCents > 0 ? (
-                  <div className="space-y-2 rounded-lg border border-border p-3">
-                    <p className="text-sm font-medium">
-                      Return-credit payout method
-                    </p>
-                    <Select
-                      value={refundMethod}
-                      onValueChange={(value) =>
-                        setRefundMethod(isTenderMethod(value) ? value : "")
-                      }
-                    >
-                      <SelectTrigger className="w-full">
-                        <SelectValue placeholder="Select payout method" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {TENDER_METHODS.map((method) => (
-                          <SelectItem key={method.value} value={method.value}>
-                            {method.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    {refundMethod && refundMethod !== "CASH" ? (
-                      <Input
-                        value={refundReference}
-                        onChange={(event) =>
-                          setRefundReference(event.target.value)
-                        }
-                        placeholder="Payout reference (optional)"
-                      />
-                    ) : null}
-                  </div>
-                ) : null}
-                {!canSubmitSettlement && selectedItems.length > 0 ? (
-                  <p className="text-xs text-muted-foreground">
-                    Complete the payment choices above before processing.
-                  </p>
-                ) : null}
-                {submitError ? (
-                  <p role="alert" className="text-sm text-destructive">
-                    {submitError}
-                  </p>
-                ) : null}
-                <Button
-                  type="button"
-                  className="w-full"
-                  disabled={
-                    !canExchangeSale ||
-                    isLoadingHistory ||
-                    Boolean(historyError) ||
-                    isSubmitting ||
-                    selectedItems.length === 0 ||
-                    selectedItems.some((item) => !replacements[item.id]) ||
-                    !canSubmitSettlement
-                  }
-                  onClick={() => void handleSubmit()}
+            <AnimatePresence initial={false} mode="wait">
+              {sale ? (
+                <motion.div
+                  key={`items-${sale.id}`}
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -8 }}
+                  transition={{ duration: 0.22, ease: "easeOut" }}
                 >
-                  {isSubmitting ? (
-                    <Loader2 className="size-4 animate-spin" />
-                  ) : (
-                    <ArrowLeftRight className="size-4" />
-                  )}
-                  Process exchange
-                </Button>
-              </Card>
-            </aside>
+                  <ExchangePurchasedItems
+                    items={exchangeableItemViews}
+                    isLoadingHistory={isLoadingHistory}
+                    historyError={historyError}
+                    canExchangeSale={canExchangeSale}
+                    onQuantityChange={handleQuantityChange}
+                    onFocusItem={setFocusedSaleItemId}
+                  />
+                </motion.div>
+              ) : (
+                <motion.div
+                  key="empty-items"
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -8 }}
+                  transition={{ duration: 0.22, ease: "easeOut" }}
+                >
+                  <ExchangeEmptyState />
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
-        ) : (
-          <Card className="flex min-h-56 flex-col items-center justify-center gap-3 border-dashed p-6 text-center">
-            <span className="grid size-12 place-items-center rounded-2xl bg-primary/10 text-primary">
-              <PackageCheck className="size-6" />
-            </span>
-            <div className="space-y-1">
-              <p className="font-semibold">No sale selected</p>
-              <p className="max-w-md text-sm text-muted-foreground">
-                Search for a sale by invoice number to review eligible items and
-                select replacement products.
-              </p>
-            </div>
-          </Card>
-        )}
+
+          <aside className="space-y-4 lg:sticky lg:top-6 lg:self-start">
+            <AnimatePresence initial={false} mode="wait">
+              {sale && canExchangeSale && selectedItems.length > 0 ? (
+                <motion.div
+                  key={`exchange-${sale.id}`}
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: 8 }}
+                  transition={{ duration: 0.22, ease: "easeOut" }}
+                  className="space-y-4"
+                >
+                  <ExchangeReplacementScanner
+                    itemName={activeReplacementItem?.productName}
+                    replacement={activeReplacement}
+                    code={
+                      activeReplacementItemId
+                        ? replacementCodes[activeReplacementItemId] ?? ""
+                        : ""
+                    }
+                    canScan={
+                      Boolean(activeReplacementItemId) && !isLoadingHistory
+                    }
+                    isScanning={isScanningProduct}
+                    onCodeChange={(value) => {
+                      if (activeReplacementItemId) {
+                        setReplacementCodes((current) => ({
+                          ...current,
+                          [activeReplacementItemId]: value,
+                        }))
+                      }
+                    }}
+                    onScan={() => {
+                      if (activeReplacementItemId) {
+                        void handleReplacementScan(activeReplacementItemId)
+                      }
+                    }}
+                  />
+
+                  <ExchangeSettlementPanel
+                    sale={sale}
+                    selectedItems={selectedItems}
+                    quantities={quantities}
+                    processedQuantities={processedQuantities}
+                    netRefundableCentsByItem={netRefundableCentsByItem}
+                    replacements={replacements}
+                    amounts={{
+                      returnAmountCents,
+                      dueOffsetCents,
+                      originalDueAfterExchangeCents,
+                      refundPayoutCents,
+                      replacementTotalCents,
+                      replacementPaidCents,
+                      replacementDueCents,
+                      projectedCustomerDueCents,
+                    }}
+                    payment={{
+                      isFullPayment,
+                      onFullPaymentChange: setIsFullPayment,
+                      replacementPaymentMethod,
+                      onReplacementPaymentMethodChange:
+                        setReplacementPaymentMethod,
+                      replacementPaymentReference,
+                      onReplacementPaymentReferenceChange:
+                        setReplacementPaymentReference,
+                      partialPaymentAmount,
+                      onPartialPaymentAmountChange: setPartialPaymentAmount,
+                      partialPaymentCents,
+                      dueDate,
+                      onDueDateChange: setDueDate,
+                      refundMethod,
+                      onRefundMethodChange: setRefundMethod,
+                      refundReference,
+                      onRefundReferenceChange: setRefundReference,
+                      replacementTenderRequired,
+                      isPaymentAmountValid,
+                      needsCustomerForDue,
+                      needsCustomerForOriginalOffset,
+                      hasInsufficientReplacementStock,
+                      canSubmitSettlement,
+                    }}
+                    reason={reason}
+                    onReasonChange={setReason}
+                    historyError={historyError}
+                    isLoadingHistory={isLoadingHistory}
+                    canExchangeSale={canExchangeSale}
+                    isSubmitting={isSubmitting}
+                    submitError={submitError}
+                    onSubmit={() => void handleSubmit()}
+                  />
+                </motion.div>
+              ) : (
+                <motion.div
+                  key="exchange-hint"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                >
+                  <ExchangeCounterAsideHint
+                    saleLoaded={Boolean(sale)}
+                    canExchangeSale={canExchangeSale}
+                    hasEligibleItems={eligibleItems.length > 0}
+                  />
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </aside>
+        </div>
       </div>
       <RefundDetailsDialog
         refund={selectedRefund}
@@ -988,10 +577,6 @@ export default function ExchangeCounter() {
       />
     </PageContainer>
   )
-}
-
-function isTenderMethod(value: string | null): value is TenderMethod {
-  return TENDER_METHODS.some((method) => method.value === value)
 }
 
 function getProcessedQuantities(
@@ -1070,91 +655,12 @@ function getNetRefundableCentsByItem(
   )
 }
 
-function getSelectedReturnValueCents(
-  item: SaleByInvoice["items"][number],
-  quantity: number,
-  alreadyProcessed: number,
-  netRefundableCents: number
-) {
-  if (quantity <= 0 || item.quantity <= 0) return 0
-
-  return (
-    Math.round(
-      (netRefundableCents * (alreadyProcessed + quantity)) / item.quantity
-    ) - Math.round((netRefundableCents * alreadyProcessed) / item.quantity)
-  )
-}
-
-function MoneyRow({
-  label,
-  cents,
-  strong = false,
-}: {
-  label: string
-  cents: number
-  strong?: boolean
-}) {
-  const amount = `${cents < 0 ? "-" : ""}${formatCurrency(Math.abs(cents) / 100)}`
-
-  return (
-    <div
-      className={`flex justify-between gap-3 ${
-        strong ? "font-semibold text-foreground" : "text-muted-foreground"
-      }`}
-    >
-      <span>{label}</span>
-      <span className="shrink-0">{amount}</span>
-    </div>
-  )
-}
-
 function getRemainingQuantity(
   saleItemId: string,
   soldQuantity: number,
   processed: Record<string, number>
 ) {
   return Math.max(0, soldQuantity - (processed[saleItemId] ?? 0))
-}
-
-function flattenProducts(products: Product[]): ReplacementOption[] {
-  return products.flatMap((product) =>
-    product.colors.flatMap((color) =>
-      color.variants.map((variant) => ({
-        id: variant.id,
-        productName: product.name,
-        colorName: color.colorName,
-        sizeName: variant.size.size,
-        sku: variant.sku,
-        price: Number(variant.sellingPriceOverride ?? product.sellingPrice),
-        stockQty: variant.stockQty,
-      }))
-    )
-  )
-}
-
-function getOptionsForSaleItem(
-  saleItemId: string,
-  saleItems: SaleByInvoice["items"],
-  options: ReplacementOption[],
-  selected: Record<string, ReplacementOption>,
-  quantities: Record<string, number>
-) {
-  const item = saleItems.find((saleItem) => saleItem.id === saleItemId)
-  if (!item) return []
-
-  return options.filter((option) => {
-    if (option.id === item.variantId || option.stockQty < 1) return false
-
-    const reservedByOthers = Object.entries(selected).reduce(
-      (total, [otherSaleItemId, replacement]) =>
-        otherSaleItemId !== saleItemId && replacement.id === option.id
-          ? total + (quantities[otherSaleItemId] ?? 0)
-          : total,
-      0
-    )
-    const requested = Math.max(1, quantities[saleItemId] ?? 0)
-    return option.stockQty - reservedByOthers >= requested
-  })
 }
 
 function getAvailableStock(
@@ -1174,10 +680,6 @@ function getAvailableStock(
     0
   )
   return Math.max(0, replacement.stockQty - reservedByOthers)
-}
-
-function formatReplacementLabel(option: ReplacementOption) {
-  return `${option.productName} · ${option.colorName} / ${option.sizeName} · ${option.sku} · ${formatCurrency(option.price)} · ${option.stockQty} in stock`
 }
 
 function toRefundSale(sale: SaleByInvoice): Sale {
@@ -1205,38 +707,4 @@ function toRefundSale(sale: SaleByInvoice): Sale {
       alreadyRefundedQty: item.alreadyRefundedQty ?? 0,
     })),
   }
-}
-
-function StepLabel({ index, title }: { index: number; title: string }) {
-  return (
-    <div className="flex items-center gap-2">
-      <Badge
-        variant="secondary"
-        className="size-5 justify-center rounded-full p-0 text-xs"
-      >
-        {index}
-      </Badge>
-      <h2 className="text-sm font-semibold text-foreground">{title}</h2>
-    </div>
-  )
-}
-
-function Notice({
-  children,
-  destructive = false,
-}: {
-  children: ReactNode
-  destructive?: boolean
-}) {
-  return (
-    <div
-      className={`rounded-lg border p-3 text-sm ${
-        destructive
-          ? "border-destructive/30 bg-destructive/5 text-destructive"
-          : "border-border bg-muted/50 text-muted-foreground"
-      }`}
-    >
-      {children}
-    </div>
-  )
 }
